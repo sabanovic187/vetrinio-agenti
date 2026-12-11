@@ -4,6 +4,12 @@
 > Svaki agent čita ovaj fajl prije svakog zadatka. Opšti dio važi za cijelu prodavnicu;
 > dio "Kategorije" daje publiku i ton po kategoriji.
 
+## 0. Stanje prodavnice (ažurira vlasnik)
+- Prodavnica je otvorena 11.12.2026. Shopify je ispravno povezan (899 proizvoda, valuta EUR).
+- Do sada nema nijedne narudžbe: nule u Shopify KPI su STVARNE, nisu greška u vezi. Ne tražiti od vlasnika provjeru veze zbog nula.
+- Plaćanje: PayPal aktivan. Tržišta: EU (27 zemalja) i BiH, dostava 4,99 €.
+- Oglasi: budžet 0 € dok media_buyer ne potvrdi praćenje; zatim mali test (prijedlog iznosa vlasniku).
+
 ## 1. Ko smo u jednoj rečenici
 Vetrinio je izlog pametno odabranih stvari za dom, porodicu i sebe: korisne, lijepe i povoljne, s dostavom širom EU.
 (Ime dolazi od "vetrina" = izlog: mi biramo, kupac ne mora preturati po hiljadama loših ponuda.)
