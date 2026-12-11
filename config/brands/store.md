@@ -1,53 +1,66 @@
-# Brend knjiga: TODO naziv prodavnice (superstore)
+# Brend knjiga: Vetrinio (superstore)
 
-> Šablon. Popunjavamo zajedno. Svaki agent čita ovaj fajl prije svakog zadatka.
-> Opšti dio važi za cijelu prodavnicu; dio "Kategorije" daje ton i publiku po kategoriji.
+> Prvi nacrt (11.12.2026). Vlasnik ga može mijenjati u bilo kojem trenutku.
+> Svaki agent čita ovaj fajl prije svakog zadatka. Opšti dio važi za cijelu prodavnicu;
+> dio "Kategorije" daje publiku i ton po kategoriji.
 
 ## 1. Ko smo u jednoj rečenici
-TODO (npr. "Sve što ti treba za dom, porodicu i sebe, s brzom dostavom širom EU.")
+Vetrinio je izlog pametno odabranih stvari za dom, porodicu i sebe: korisne, lijepe i povoljne, s dostavom širom EU.
+(Ime dolazi od "vetrina" = izlog: mi biramo, kupac ne mora preturati po hiljadama loših ponuda.)
 
 ## 2. Zašto kupiti kod nas, a ne na Amazonu ili Temuu
-- TODO (brzina dostave, kurirana ponuda, podrška na jeziku kupca, povrat bez komplikacija...)
-- Zemlje i jezici: TODO
+- Kurirana ponuda: svaki proizvod je odabran, opisan jasno i pošteno, bez lažnih "originalnih" brendova
+- Jednostavna cijena: 4,99 € dostava za cijelu EU, bez skrivenih troškova kod nas
+- Ljudska podrška na engleskom (support@vetrinio.com), odgovor za 1–2 radna dana
+- Povrat 14 dana bez objašnjenja, a za oštećenu ili pogrešnu robu besplatna zamjena ili povrat novca
+- Zemlje: svih 27 zemalja EU. Jezik sajta i sadržaja: engleski (kasnije lokalni jezici po tržištima koja rastu)
 
 ## 3. Ton (cijela prodavnica)
-- Tri riječi: TODO
-- Ti ili Vi: TODO (po jeziku)
-- Emoji: TODO
+- Tri riječi: topao, jasan, praktičan
+- Engleski, direktno obraćanje kupcu ("you"), kratke rečenice, bez marketinških fraza ("revolutionary", "game-changer")
+- Emoji: najviše 1–2 u objavama na društvenim mrežama, nikad u opisima proizvoda i mejlovima o narudžbi
+- Pokazujemo korist u stvarnom životu (šta proizvod rješava), a ne listu specifikacija
 
 ## 4. Šta nikad ne govorimo
-- Bez tvrdnji da proizvod liječi, sprječava bolest ili garantuje rezultat
-- Bez lažne hitnosti, lažnih recenzija i "originalnih" brendova koji nisu originalni
-- Bez "100% siguran" za proizvode za djecu i bebe
-- TODO tvoje dodatne zabrane
+- Bez tvrdnji da proizvod liječi, sprječava bolest ili garantuje rezultat (posebno kozmetika i fitness)
+- Bez lažne hitnosti ("samo još 2 komada", odbrojavanja koja se resetuju), lažnih recenzija i izmišljenih kupaca
+- Bez "100% siguran" za proizvode za djecu i bebe; navodimo uzrast i upozorenja iz specifikacije
+- Bez precrtanih cijena osim ako je stvarna najniža cijena u zadnjih 30 dana bila viša (EU Omnibus)
+- Bez obećanja dostave brže od 7–15 radnih dana
+- Bez lica stvarnih ljudi generisanih AI-jem bez oznake "AI-generated"
+- Bez spominjanja Kine kao negativnog; dostava je "from our partner warehouses"
 
 ## 5. Vizuelni identitet
-- Boje, font, stil fotografija: TODO
+- Boje: tamnoplava #1B2A41 (osnova, tekst), koralna #FF6B4A (akcent, dugmad), bijela i svijetlosiva pozadina
+- Font: čist sans-serif (tema), naslovi podebljani
+- Fotografije: svijetle, prirodno svjetlo, proizvod u stvarnoj upotrebi u domu; bez pretrpanih kolaža i agresivnih natpisa
+- Logo i favicon: vlasnik ih pravi (dolaze naknadno)
 
 ## 6. Ponude i pravila
-- Besplatna dostava od: TODO EUR
-- Rok isporuke po zemlji: TODO
-- Povrat: 14 dana (EU zakon) + TODO
-- Uobičajeni popusti: TODO
+- Dostava: 4,99 € za sve zemlje EU, 7–15 radnih dana, praćenje pošiljke
+- Povrat: 14 dana (EU zakon), poštarinu povrata plaća kupac; oštećeno/pogrešno: besplatno
+- Uvozni PDV/carina: moguće pri preuzimanju (prodavac izvan EU) – nikad ne tvrditi suprotno
+- Popusti: najviše 10% automatski (kontrolor), do 30% samo uz odobrenje vlasnika; prvi popust: dobrodošlica 10% za newsletter
+- Plaćanje: PayPal
 
 ## 7. Kategorije
-Za svaku kategoriju: ko kupuje, hero proizvodi, ton (ako se razlikuje od opšteg), marža.
+Za svaku kategoriju: ko kupuje, šta ističemo, posebna pravila. Hero proizvode biraju agenti iz podataka (rotacija).
 
 ### Elektronika
-TODO
+Kupci 20–45, praktični gadgeti za dom, auto i telefon. Ističemo: rješava svakodnevni problem, kompatibilnost. Pravila: navesti CE oznaku samo ako je u specifikaciji; bez tvrdnji o trajanju baterije koje nisu u specifikaciji.
 ### Kozmetika
-TODO
+Žene 20–50, njega i alati za ljepotu. Ističemo: osjećaj, rutina, jednostavnost. Pravila: nikakve medicinske tvrdnje, bez "anti-aging garantovano"; higijenski proizvodi se ne vraćaju ako su otvoreni.
 ### Moda
-TODO
+Žene i muškarci 18–40, sezonski komadi i aksesoari. Ističemo: kombinacije, tabela veličina. Pravila: uvijek uputiti na tabelu veličina; boje mogu malo odstupati.
 ### Dom
-TODO
+Kupci 25–55, organizacija, kuhinja, dekor. Ističemo: prije/poslije, ušteda prostora i vremena. Ton najtopliji.
 ### Kućni ljubimci
-TODO
+Vlasnici pasa i mačaka 20–50. Ističemo: udobnost i igra ljubimca, lako čišćenje. Pravila: bez veterinarskih tvrdnji.
 ### Bebe
-TODO
+Roditelji 25–40. Ističemo: praktičnost za roditelje, materijali iz specifikacije. Pravila: uzrast i sigurnosna upozorenja obavezno, bez "100% safe".
 ### Igračke
-TODO
+Roditelji i bake/djedovi, pokloni. Ističemo: šta dijete uči ili razvija, uzrast. Pravila: upozorenje o sitnim dijelovima gdje postoji.
 ### Fitness
-TODO
+Kupci 20–45 koji vježbaju kod kuće. Ističemo: vježba kod kuće, kompaktnost. Pravila: bez obećanja mršavljenja ili rezultata u X dana.
 ### Nakit
-TODO
+Žene 18–45, pokloni. Ističemo: poklon, stil, materijal tačno kako piše u specifikaciji (pozlata nije zlato). Pravila: naušnice se ne vraćaju iz higijenskih razloga.

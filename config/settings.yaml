@@ -13,10 +13,10 @@ brands:
     shop_domain: "p3hjrj-1s.myshopify.com"
     env_prefix: SHOPIFY_STORE       # SHOPIFY_STORE_CLIENT_ID / _CLIENT_SECRET u .env
     currency: EUR
-    markets: []                     # TODO npr. [DE, AT, HR, SI]
-    languages: []                   # TODO npr. [de, hr, en]
-    has_supplements: null           # TODO true/false: suplementi u fitness kategoriji
-    owner_on_camera: null           # TODO true/false: da li se pojavljuješ u videima
+    markets: [EU]                   # svih 27 zemalja EU (Shopify tržište "European Union")
+    languages: [en]
+    has_supplements: false
+    owner_on_camera: false          # videi bez lica (faceless)
     brand_book: config/brands/store.md
     limits:
       daily_ad_budget_eur: 0        # TODO tvrdi dnevni limit za SVE oglase; 0 = oglasi isključeni
