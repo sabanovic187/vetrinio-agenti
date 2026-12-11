@@ -64,15 +64,33 @@ def weekly_plan() -> dict:
             f"({tests}) i na pobjednike; za ostale kategorije samo velike promjene. Konkurenti (ponuda, cijene, "
             "oglasi), trendovi i sezona za ciljne zemlje, prilike za proizvode. Svaki nalaz sačuvaj kao "
             "bilješku (save_note) s temom 'istrazivanje' i nazivom kategorije.")
-        text = build_agent("director", brand, job="weekly_plan").run(
-            "Planiraj ovu sedmicu. Plan rotacije je već napravljen (rotation_plan): poštuj kategorije u testu, "
-            "pobjednike i budžete po sloju. Pročitaj KPI po kategorijama, bilješke istraživanja i status radnji. "
-            "Postavi 1-3 cilja i dodijeli zadatke (create_task) agentima: copywriter, visual, social, email, seo, "
-            "media_buyer, shop_support. Svaki zadatak navodi kategoriju. Organski sadržaj mora pratiti organski "
-            "raspored iz plana (sve kategorije). Na kraju napiši vlasniku plan u najviše 10 redova i do 3 odluke "
-            "koje trebaju njega.")
+        text = _director_plan(brand)
         telegram.send("<b>Plan sedmice</b>\n\n" + telegram.esc(rotation.format_plan(plan)) + "\n\n" + telegram.esc(text))
     return {"ok": True}
+
+
+DIRECTOR_PROMPT = (
+    "Planiraj ovu sedmicu. Plan rotacije je već napravljen (rotation_plan): poštuj kategorije u testu, "
+    "pobjednike i budžete po sloju. Pročitaj KPI po kategorijama, bilješke istraživanja i status radnji. "
+    "Postavi 1-3 cilja i dodijeli zadatke (create_task) agentima: copywriter, visual, social, email, seo, "
+    "media_buyer, shop_support. Svaki zadatak navodi kategoriju. Organski sadržaj mora pratiti organski "
+    "raspored iz plana (sve kategorije). Na kraju napiši vlasniku plan u najviše 10 redova i do 3 odluke "
+    "koje trebaju njega.")
+
+
+def _director_plan(brand: str) -> str:
+    return build_agent("director", brand, job="weekly_plan").run(DIRECTOR_PROMPT)
+
+
+def director_plan() -> dict:
+    """Samo Direktorov dio sedmičnog plana (bez ponovnog istraživanja), npr. nakon izmjene postavki."""
+    if not _guard():
+        return {"skipped": "paused"}
+    for brand in _active_brands():
+        text = _director_plan(brand)
+        telegram.send("<b>Plan sedmice · Direktor</b>\n\n" + telegram.esc(text))
+    open_tasks = db.one("SELECT count(*) AS n FROM tasks WHERE status = 'open'")["n"]
+    return {"ok": True, "open_tasks": open_tasks}
 
 
 def run_tasks(limit: int = 20) -> dict:
@@ -130,6 +148,7 @@ JOBS = {
     "daily_report": daily_report,
     "ads_optimize": ads_optimize,
     "weekly_plan": weekly_plan,
+    "director_plan": director_plan,
     "run_tasks": run_tasks,
     "monthly_report": monthly_report,
 }
