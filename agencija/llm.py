@@ -40,7 +40,7 @@ def _block_to_dict(b) -> dict:
 class Agent:
     def __init__(self, name: str, brand: str | None, tools: list[Tool], *, job: str | None = None,
                  client=None, mcp: tuple[list, list] | None = None, model: str | None = None,
-                 recorder: Callable[[dict], None] | None = None, max_tokens: int = 4096):
+                 recorder: Callable[[dict], None] | None = None, max_tokens: int = 16000):
         self.name, self.brand, self.job = name, brand, job
         self.tools = {t.name: t for t in tools}
         self.client = client or _client()
@@ -78,6 +78,17 @@ class Agent:
                 usage["input_tokens"] += getattr(resp.usage, "input_tokens", 0) or 0
                 usage["output_tokens"] += getattr(resp.usage, "output_tokens", 0) or 0
                 content = [_block_to_dict(b) for b in resp.content]
+
+                if resp.stop_reason == "max_tokens":   # odgovor odsječen: ne izvršavaj ga, traži kraće korake
+                    note = {"type": "text", "text": (
+                        "Tvoj prethodni odgovor je bio predug i odsječen, pa nijedan alat iz njega nije izvršen. "
+                        "Ponovi ga u manjim koracima: najviše 2-3 poziva alata po odgovoru i kraći tekstovi.")}
+                    last = messages[-1]
+                    if isinstance(last["content"], str):
+                        last["content"] = [{"type": "text", "text": last["content"]}]
+                    last["content"] = [b for b in last["content"] if b.get("text") != note["text"]] + [note]
+                    continue
+
                 messages.append({"role": "assistant", "content": content})
                 final_text = "".join(b.get("text", "") for b in content if b.get("type") == "text") or final_text
 

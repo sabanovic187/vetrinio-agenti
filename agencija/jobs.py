@@ -87,7 +87,7 @@ def director_plan() -> dict:
     if not _guard():
         return {"skipped": "paused"}
     for brand in _active_brands():
-        text = _director_plan(brand)
+        text = _director_plan(brand) or "(Direktor nije vratio tekst; provjeri agent_runs.)"
         telegram.send("<b>Plan sedmice · Direktor</b>\n\n" + telegram.esc(text))
     open_tasks = db.one("SELECT count(*) AS n FROM tasks WHERE status = 'open'")["n"]
     return {"ok": True, "open_tasks": open_tasks}
