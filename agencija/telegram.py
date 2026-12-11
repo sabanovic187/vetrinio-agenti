@@ -22,10 +22,33 @@ def send(text: str, buttons: list[list[tuple[str, str]]] | None = None) -> int |
     chat = config.env("TELEGRAM_OWNER_CHAT_ID")
     if not chat:
         return None
-    payload: dict = {"chat_id": chat, "text": text[:4000], "parse_mode": "HTML", "disable_web_page_preview": True}
-    if buttons:
-        payload["reply_markup"] = {"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in row] for row in buttons]}
-    return _api("sendMessage", payload).get("message_id")
+    parts = _split(text)
+    msg_id = None
+    for i, part in enumerate(parts):
+        payload: dict = {"chat_id": chat, "text": part, "parse_mode": "HTML", "disable_web_page_preview": True}
+        if buttons and i == len(parts) - 1:
+            payload["reply_markup"] = {"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in row] for row in buttons]}
+        msg_id = _api("sendMessage", payload).get("message_id")
+    return msg_id
+
+
+def _split(text: str, limit: int = 3800) -> list[str]:
+    """Telegram prima do 4096 znakova; duge poruke dijelimo po praznim redovima / redovima, bez gubitka teksta."""
+    if len(text) <= limit:
+        return [text]
+    parts, cur = [], ""
+    for line in text.split("\n"):
+        while len(line) > limit:                       # pojedinačan predug red
+            if cur:
+                parts.append(cur); cur = ""
+            parts.append(line[:limit]); line = line[limit:]
+        if len(cur) + len(line) + 1 > limit:
+            parts.append(cur); cur = line
+        else:
+            cur = f"{cur}\n{line}" if cur else line
+    if cur:
+        parts.append(cur)
+    return parts
 
 
 def esc(s: str) -> str:

@@ -148,7 +148,7 @@ def director_tools() -> dict[str, Tool]:
 
 # Koji agent dobija koje alate i koje MCP servere (samo čitanje)
 AGENTS: dict[str, dict] = {
-    "director":       {"tools": ["kpi_history", "rotation_plan", "category_states", "read_notes", "save_note", "list_creatives", "action_status"], "shopify": False, "mcp": []},
+    "director":       {"tools": ["kpi_history", "rotation_plan", "category_states", "read_notes", "save_note", "list_creatives", "action_status", "create_task", "list_tasks", "run_costs"], "shopify": False, "mcp": []},
     "analyst":        {"tools": ["kpi_history", "category_states", "save_note", "read_notes"], "shopify": True, "record_kpi": True,
                        "mcp": ["meta_ads", "klaviyo", "google_ads"]},
     "researcher":     {"tools": ["save_note", "read_notes"], "shopify": True, "mcp": [], "web_search": True},
