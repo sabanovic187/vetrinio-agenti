@@ -1,0 +1,314 @@
+"""Objavljivanje na Instagram i TikTok (izvršilac za social.publish_post).
+
+Tok: agent predloži objavu -> Kontrolor -> vlasnik odobri na Telegramu -> ovaj modul objavi.
+
+Slike:
+  - Instagram i TikTok preuzimaju sliku s javnog URL-a. Slike iz media foldera (AI slike agenata)
+    zato prvo dižemo u Shopify Files (CDN), a fotografije proizvoda već jesu na Shopify CDN-u.
+  - TikTok prima samo URL-ove s domena verifikovanog u TikTok developer portalu, pa
+    cdn.shopify.com adrese prepisujemo na https://<domen prodavnice>/cdn/shop/files/<fajl>.
+  - Instagram prima samo JPEG, pa PNG/WebP pretvaramo u JPEG prije dizanja.
+
+Pristupni tokeni čuvaju se u tabeli `integrations` (ne u .env), jer se sami obnavljaju:
+  - Instagram: dugotrajni token (60 dana), obnavlja se kad mu ostane manje od 15 dana.
+  - TikTok: access token (24 h) + refresh token (365 dana).
+Povezivanje (OAuth) radi scripts/povezi_drustvene.py.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import io
+import os
+import re
+import time
+from pathlib import Path
+from urllib.parse import urlparse
+
+import httpx
+
+from .. import config, db
+from . import shopify
+
+MEDIA_DIR = Path(os.environ.get("MEDIA_DIR", "/media"))
+IG_GRAPH = "https://graph.instagram.com/v23.0"
+TT_API = "https://open.tiktokapis.com/v2"
+CDN_FILES = re.compile(r"^https://cdn\.shopify\.com/s/files/[\d/]+/files/(?P<name>[^?]+)")
+
+
+class SocialError(RuntimeError):
+    pass
+
+
+# --- Tokeni u bazi ---------------------------------------------------------------
+
+def _ensure_table() -> None:
+    db.execute("CREATE TABLE IF NOT EXISTS integrations (key TEXT PRIMARY KEY, value JSONB NOT NULL, "
+               "updated_at TIMESTAMPTZ NOT NULL DEFAULT now())")
+
+
+def get_integration(key: str) -> dict | None:
+    _ensure_table()
+    row = db.one("SELECT value FROM integrations WHERE key = %s", (key,))
+    return row["value"] if row else None
+
+
+def save_integration(key: str, value: dict) -> None:
+    _ensure_table()
+    db.execute("INSERT INTO integrations (key, value, updated_at) VALUES (%s, %s, now()) "
+               "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()", (key, value))
+
+
+def _now() -> float:
+    return time.time()
+
+
+# --- Slike: javni URL-ovi ------------------------------------------------------------
+
+def _to_jpeg(data: bytes) -> bytes:
+    from PIL import Image
+    im = Image.open(io.BytesIO(data))
+    if im.mode in ("RGBA", "LA", "P"):
+        im = im.convert("RGBA")
+        bg = Image.new("RGB", im.size, (255, 255, 255))
+        bg.paste(im, mask=im.split()[-1])
+        im = bg
+    else:
+        im = im.convert("RGB")
+    out = io.BytesIO()
+    im.save(out, "JPEG", quality=90)
+    return out.getvalue()
+
+
+STAGED_Q = """mutation($input: [StagedUploadInput!]!) {
+  stagedUploadsCreate(input: $input) {
+    stagedTargets { url resourceUrl parameters { name value } }
+    userErrors { field message }
+  }
+}"""
+FILE_CREATE_Q = """mutation($files: [FileCreateInput!]!) {
+  fileCreate(files: $files) { files { id fileStatus } userErrors { field message } }
+}"""
+FILE_Q = """query($id: ID!) { node(id: $id) { ... on MediaImage { fileStatus image { url } } } }"""
+
+
+def upload_to_shopify(brand: str, path: Path, *, client: httpx.Client | None = None, wait_s: float = 60) -> str:
+    """Diže lokalnu sliku (kao JPEG) u Shopify Files i vraća CDN URL. Treba scope write_files."""
+    p = path.resolve()
+    if MEDIA_DIR.resolve() not in p.parents:
+        raise SocialError("Objavljivati se smiju samo slike iz media foldera ili sa Shopify CDN-a.")
+    jpeg = _to_jpeg(p.read_bytes())
+    name = p.stem + ".jpg"
+    data = shopify.graphql(brand, STAGED_Q, {"input": [{
+        "resource": "IMAGE", "filename": name, "mimeType": "image/jpeg", "httpMethod": "POST",
+        "fileSize": str(len(jpeg))}]})["stagedUploadsCreate"]
+    if data["userErrors"]:
+        raise SocialError(f"Shopify upload: {data['userErrors']}")
+    t = data["stagedTargets"][0]
+    c = client or httpx.Client(timeout=120)
+    r = c.post(t["url"], data={x["name"]: x["value"] for x in t["parameters"]},
+               files={"file": (name, jpeg, "image/jpeg")})
+    if r.status_code >= 400:
+        raise SocialError(f"Shopify upload {r.status_code}: {r.text[:300]}")
+    created = shopify.graphql(brand, FILE_CREATE_Q, {"files": [{
+        "originalSource": t["resourceUrl"], "contentType": "IMAGE", "alt": "Vetrinio social"}]})["fileCreate"]
+    if created["userErrors"]:
+        raise SocialError(f"Shopify fileCreate: {created['userErrors']}")
+    fid = created["files"][0]["id"]
+    deadline = _now() + wait_s
+    while _now() < deadline:
+        node = shopify.graphql(brand, FILE_Q, {"id": fid})["node"] or {}
+        if node.get("fileStatus") == "READY" and (node.get("image") or {}).get("url"):
+            return node["image"]["url"]
+        if node.get("fileStatus") == "FAILED":
+            raise SocialError("Shopify nije mogao obraditi sliku.")
+        time.sleep(2)
+    raise SocialError("Shopify obrada slike traje predugo; pokušaj ponovo.")
+
+
+def public_url(brand: str, ref: str, *, client: httpx.Client | None = None) -> str:
+    """Pretvara referencu slike (Shopify URL ili putanju u media folderu) u javni URL."""
+    if ref.startswith(("http://", "https://")):
+        host = urlparse(ref).hostname or ""
+        shop_domains = {config.brand(brand).get("shop_domain"), config.brand(brand).get("public_domain")}
+        if host != "cdn.shopify.com" and host not in shop_domains:
+            raise SocialError(f"Slike smiju doći samo sa Shopify CDN-a ili domena prodavnice, ne sa {host}.")
+        return ref
+    return upload_to_shopify(brand, Path(ref), client=client)
+
+
+def for_tiktok(brand: str, url: str) -> str:
+    """TikTok prima samo verifikovan domen: cdn.shopify.com -> https://<domen>/cdn/shop/files/<fajl>."""
+    domain = config.brand(brand).get("public_domain")
+    m = CDN_FILES.match(url)
+    if m and domain:
+        q = urlparse(url).query
+        return f"https://{domain}/cdn/shop/files/{m.group('name')}" + (f"?{q}" if q else "")
+    return url
+
+
+def resolve_images(brand: str, payload: dict) -> list[str]:
+    """Slike iz payload-a (images) ili iz kreativa (creative_ids -> meta.image_urls / image_paths)."""
+    refs: list[str] = list(payload.get("images") or [])
+    ids = payload.get("creative_ids") or []
+    if not refs and ids:
+        rows = db.query("SELECT id, meta FROM creatives WHERE id = ANY(%s) AND (brand = %s OR brand IS NULL)",
+                        (list(ids), brand))
+        by_id = {r["id"]: r["meta"] or {} for r in rows}
+        for cid in ids:
+            meta = by_id.get(cid, {})
+            refs += list(meta.get("image_urls") or []) + list(meta.get("image_paths") or [])
+    if not refs:
+        raise SocialError("Objava nema sliku: dodaj 'images' ili kreativu s image_paths/image_urls.")
+    return refs[:10]
+
+
+def caption(payload: dict, limit: int) -> str:
+    text = (payload.get("text") or "").strip()
+    tags = [t if t.startswith("#") else f"#{t}" for t in (payload.get("hashtags") or [])]
+    tag_line = " ".join(t for t in tags if t not in text)
+    full = f"{text}\n\n{tag_line}".strip() if tag_line else text
+    return full[:limit]
+
+
+# --- Instagram (Instagram API with Instagram Login) --------------------------------------
+
+def _ig_token(client: httpx.Client) -> dict:
+    tok = get_integration("instagram")
+    if not tok:
+        raise SocialError("Instagram nije povezan. Pokreni: docker compose exec agents python scripts/povezi_drustvene.py instagram")
+    if tok.get("expires_at", 0) - _now() < 15 * 86400:
+        r = client.get(f"{IG_GRAPH.rsplit('/', 1)[0]}/refresh_access_token",
+                       params={"grant_type": "ig_refresh_token", "access_token": tok["access_token"]})
+        if r.status_code < 400:
+            body = r.json()
+            tok = {**tok, "access_token": body["access_token"], "expires_at": _now() + int(body.get("expires_in", 5184000))}
+            save_integration("instagram", tok)
+    return tok
+
+
+def _ig(client: httpx.Client, method: str, path: str, token: str, **params) -> dict:
+    r = client.request(method, f"{IG_GRAPH}/{path}", params={**params, "access_token": token})
+    body = r.json() if r.content else {}
+    if r.status_code >= 400 or "error" in body:
+        raise SocialError(f"Instagram: {(body.get('error') or {}).get('message', r.text[:300])}")
+    return body
+
+
+def _ig_wait(client: httpx.Client, cid: str, token: str, wait_s: float) -> None:
+    deadline = _now() + wait_s
+    while _now() < deadline:
+        st = _ig(client, "GET", cid, token, fields="status_code").get("status_code")
+        if st == "FINISHED":
+            return
+        if st in ("ERROR", "EXPIRED"):
+            raise SocialError(f"Instagram nije prihvatio medij (status {st}).")
+        time.sleep(3)
+    raise SocialError("Instagram obrada medija traje predugo.")
+
+
+def publish_instagram(brand: str, payload: dict, *, client: httpx.Client | None = None, wait_s: float = 120) -> dict:
+    c = client or httpx.Client(timeout=60)
+    tok = _ig_token(c)
+    token, uid = tok["access_token"], tok["user_id"]
+    urls = [public_url(brand, ref, client=c) for ref in resolve_images(brand, payload)]
+    text = caption(payload, 2200)
+    if len(urls) == 1:
+        cid = _ig(c, "POST", f"{uid}/media", token, image_url=urls[0], caption=text)["id"]
+    else:
+        children = []
+        for u in urls:
+            child = _ig(c, "POST", f"{uid}/media", token, image_url=u, is_carousel_item="true")["id"]
+            _ig_wait(c, child, token, wait_s)
+            children.append(child)
+        cid = _ig(c, "POST", f"{uid}/media", token, media_type="CAROUSEL", children=",".join(children), caption=text)["id"]
+    _ig_wait(c, cid, token, wait_s)
+    media_id = _ig(c, "POST", f"{uid}/media_publish", token, creation_id=cid)["id"]
+    link = _ig(c, "GET", media_id, token, fields="permalink").get("permalink")
+    return {"platform": "instagram", "media_id": media_id, "permalink": link, "images": urls}
+
+
+# --- TikTok (Content Posting API) ---------------------------------------------------
+
+def _tt_token(client: httpx.Client) -> dict:
+    tok = get_integration("tiktok")
+    if not tok:
+        raise SocialError("TikTok nije povezan. Pokreni: docker compose exec agents python scripts/povezi_drustvene.py tiktok")
+    if tok.get("expires_at", 0) - _now() < 600:
+        r = client.post(f"{TT_API}/oauth/token/", data={
+            "client_key": config.env("TIKTOK_CLIENT_KEY"), "client_secret": config.env("TIKTOK_CLIENT_SECRET"),
+            "grant_type": "refresh_token", "refresh_token": tok["refresh_token"]})
+        body = r.json()
+        if r.status_code >= 400 or "access_token" not in body:
+            raise SocialError(f"TikTok obnova tokena nije uspjela: {body.get('error_description') or r.text[:200]}. Ponovo poveži TikTok.")
+        tok = {**tok, "access_token": body["access_token"], "refresh_token": body.get("refresh_token", tok["refresh_token"]),
+               "expires_at": _now() + int(body.get("expires_in", 86400))}
+        save_integration("tiktok", tok)
+    return tok
+
+
+def _tt(client: httpx.Client, path: str, token: str, body: dict) -> dict:
+    r = client.post(f"{TT_API}/{path}", json=body,
+                    headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=UTF-8"})
+    data = r.json() if r.content else {}
+    err = data.get("error") or {}
+    if r.status_code >= 400 or (err.get("code") not in (None, "ok")):
+        raise SocialError(f"TikTok: {err.get('message') or err.get('code') or r.text[:300]}")
+    return data.get("data") or {}
+
+
+def publish_tiktok(brand: str, payload: dict, *, client: httpx.Client | None = None) -> dict:
+    """Foto-objava. Način iz TIKTOK_POST_MODE: 'draft' (stiže u TikTok inbox, vlasnik tapne Objavi)
+    ili 'direct' (objavljuje odmah; tek kad TikTok odobri aplikaciju za javne objave)."""
+    c = client or httpx.Client(timeout=60)
+    token = _tt_token(c)["access_token"]
+    urls = [for_tiktok(brand, public_url(brand, ref, client=c)) for ref in resolve_images(brand, payload)]
+    mode = (config.env("TIKTOK_POST_MODE") or "draft").lower()
+    text = caption(payload, 4000)
+    post_info: dict = {"title": (payload.get("title") or text.split("\n")[0])[:90], "description": text}
+    if mode == "direct":
+        creator = _tt(c, "post/publish/creator_info/query/", token, {})
+        levels = creator.get("privacy_level_options") or ["SELF_ONLY"]
+        post_info.update({"privacy_level": "PUBLIC_TO_EVERYONE" if "PUBLIC_TO_EVERYONE" in levels else levels[0],
+                          "disable_comment": False, "auto_add_music": True})
+    body = {"post_info": post_info, "media_type": "PHOTO",
+            "post_mode": "DIRECT_POST" if mode == "direct" else "MEDIA_UPLOAD",
+            "source_info": {"source": "PULL_FROM_URL", "photo_cover_index": 0, "photo_images": urls}}
+    data = _tt(c, "post/publish/content/init/", token, body)
+    return {"platform": "tiktok", "mode": mode, "publish_id": data.get("publish_id"), "images": urls,
+            "note": "Objava čeka u TikTok aplikaciji (Inbox / obavijesti): otvori je i tapni Objavi." if mode != "direct" else None}
+
+
+# --- Ulaz za izvršioca ---------------------------------------------------------------
+
+PUBLISHERS = {"instagram": publish_instagram, "tiktok": publish_tiktok}
+
+
+def scheduled_in_future(payload: dict, now: dt.datetime | None = None) -> bool:
+    s = payload.get("scheduled_at")
+    if not s:
+        return False
+    try:
+        when = dt.datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if when.tzinfo is None:
+        from zoneinfo import ZoneInfo
+        when = when.replace(tzinfo=ZoneInfo(config.settings().get("timezone", "Europe/Sarajevo")))
+    return when > (now or dt.datetime.now(dt.timezone.utc)) + dt.timedelta(minutes=5)
+
+
+def publish(brand: str, payload: dict) -> dict:
+    platforms = payload.get("platforms") or [payload.get("platform")]
+    results, errors = [], []
+    for p in platforms:
+        fn = PUBLISHERS.get((p or "").lower())
+        if fn is None:
+            errors.append(f"{p}: platforma još nije povezana")
+            continue
+        try:
+            results.append(fn(brand, payload))
+        except SocialError as e:
+            errors.append(f"{p}: {e}")
+    if not results:
+        raise SocialError("; ".join(errors) or "Nema platforme za objavu.")
+    return {"published": results, "errors": errors}

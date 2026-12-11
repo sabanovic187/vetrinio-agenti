@@ -11,6 +11,7 @@ brands:
   store:
     name: "Vetrinio"
     shop_domain: "p3hjrj-1s.myshopify.com"
+    public_domain: "vetrinio.com"
     env_prefix: SHOPIFY_STORE       # SHOPIFY_STORE_CLIENT_ID / _CLIENT_SECRET u .env
     currency: EUR
     markets: [EU]                   # svih 27 zemalja EU (Shopify tržište "European Union")

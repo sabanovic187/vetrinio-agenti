@@ -1,0 +1,109 @@
+"""Jednokratno povezivanje Instagrama i TikToka s agentima (OAuth).
+
+Pokretanje na serveru:
+    docker compose exec agents python scripts/povezi_drustvene.py instagram
+    docker compose exec agents python scripts/povezi_drustvene.py tiktok
+    docker compose exec agents python scripts/povezi_drustvene.py status
+
+Skripta ispiše link. Otvori ga u pregledniku, prijavi se na profil Vetrinio i dozvoli pristup.
+Preglednik te onda vrati na vetrinio.com, a u adresi stoji ?code=... Kopiraj CIJELU adresu iz
+trake preglednika i zalijepi je ovdje. Tokeni idu u bazu i sami se obnavljaju.
+"""
+from __future__ import annotations
+
+import secrets
+import sys
+import time
+from urllib.parse import parse_qs, urlencode, urlparse
+
+import httpx
+
+from agencija import config
+from agencija.tools import social
+
+REDIRECT = config.env("SOCIAL_REDIRECT_URI", "https://vetrinio.com/")
+
+
+def _code_from(pasted: str, state: str | None = None) -> str:
+    q = parse_qs(urlparse(pasted.strip()).query)
+    if "error" in q:
+        sys.exit(f"Prijava odbijena: {q.get('error_description', q['error'])[0]}")
+    if state and q.get("state", [None])[0] != state:
+        sys.exit("Adresa ne odgovara ovom pokretanju (state). Pokreni skriptu ponovo.")
+    code = q.get("code", [None])[0]
+    if not code:
+        sys.exit("U adresi nema ?code=. Kopiraj cijelu adresu iz trake preglednika.")
+    return code.split("#")[0]
+
+
+def _need(*names: str) -> list[str]:
+    vals = [config.env(n) for n in names]
+    missing = [n for n, v in zip(names, vals) if not v]
+    if missing:
+        sys.exit(f"U .env nedostaje: {', '.join(missing)}. Dodaj pa pokreni: docker compose up -d")
+    return vals
+
+
+def instagram() -> None:
+    app_id, secret = _need("INSTAGRAM_APP_ID", "INSTAGRAM_APP_SECRET")
+    url = "https://www.instagram.com/oauth/authorize?" + urlencode({
+        "client_id": app_id, "redirect_uri": REDIRECT, "response_type": "code", "enable_fb_login": "0",
+        "force_authentication": "1",
+        "scope": "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_comments"})
+    print("\n1) Otvori ovaj link i prijavi se na Instagram @vetrinio:\n\n" + url + "\n")
+    code = _code_from(input("2) Zalijepi adresu na koju te vratio (počinje s https://vetrinio.com/?code=):\n> "))
+    with httpx.Client(timeout=30) as c:
+        r = c.post("https://api.instagram.com/oauth/access_token", data={
+            "client_id": app_id, "client_secret": secret, "grant_type": "authorization_code",
+            "redirect_uri": REDIRECT, "code": code})
+        body = r.json()
+        body = (body.get("data") or [body])[0]
+        if "access_token" not in body:
+            sys.exit(f"Instagram nije dao token: {r.text[:300]}")
+        r = c.get("https://graph.instagram.com/access_token", params={
+            "grant_type": "ig_exchange_token", "client_secret": secret, "access_token": body["access_token"]})
+        long = r.json()
+        if "access_token" not in long:
+            sys.exit(f"Dugotrajni token nije uspio: {r.text[:300]}")
+        me = c.get(f"{social.IG_GRAPH}/me", params={"fields": "user_id,username", "access_token": long["access_token"]}).json()
+    social.save_integration("instagram", {
+        "access_token": long["access_token"], "expires_at": time.time() + int(long.get("expires_in", 5184000)),
+        "user_id": str(me.get("user_id") or body.get("user_id")), "username": me.get("username")})
+    print(f"\nGOTOVO: Instagram @{me.get('username')} je povezan. Agenti od sada mogu objavljivati (uz tvoje odobrenje).")
+
+
+def tiktok() -> None:
+    key, secret = _need("TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET")
+    state = secrets.token_urlsafe(12)
+    url = "https://www.tiktok.com/v2/auth/authorize/?" + urlencode({
+        "client_key": key, "response_type": "code", "redirect_uri": REDIRECT, "state": state,
+        "scope": "user.info.basic,video.upload,video.publish"})
+    print("\n1) Otvori ovaj link i prijavi se na TikTok @vetrinio:\n\n" + url + "\n")
+    code = _code_from(input("2) Zalijepi adresu na koju te vratio (počinje s https://vetrinio.com/?code=):\n> "), state)
+    r = httpx.post(f"{social.TT_API}/oauth/token/", timeout=30, data={
+        "client_key": key, "client_secret": secret, "code": code, "grant_type": "authorization_code",
+        "redirect_uri": REDIRECT})
+    body = r.json()
+    if "access_token" not in body:
+        sys.exit(f"TikTok nije dao token: {body.get('error_description') or r.text[:300]}")
+    social.save_integration("tiktok", {
+        "access_token": body["access_token"], "refresh_token": body["refresh_token"],
+        "expires_at": time.time() + int(body.get("expires_in", 86400)), "open_id": body.get("open_id"),
+        "scope": body.get("scope")})
+    mode = (config.env("TIKTOK_POST_MODE") or "draft")
+    print(f"\nGOTOVO: TikTok je povezan (način objave: {mode}).")
+
+
+def status() -> None:
+    for k in ("instagram", "tiktok"):
+        v = social.get_integration(k)
+        if not v:
+            print(f"{k}: nije povezan")
+        else:
+            days = (v.get("expires_at", 0) - time.time()) / 86400
+            print(f"{k}: povezan{' @' + v['username'] if v.get('username') else ''} (token važi još {days:.1f} dana; obnavlja se sam)")
+
+
+if __name__ == "__main__":
+    {"instagram": instagram, "tiktok": tiktok, "status": status}.get(
+        (sys.argv[1:] or ["status"])[0], status)()

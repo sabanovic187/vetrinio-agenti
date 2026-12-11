@@ -68,6 +68,7 @@ services:
       - ./config:/app/config:ro
       - ./prompts:/app/prompts:ro
       - ./rules:/app/rules:ro
+      - media:/media:ro
 
   # Rasporedi (cron) i buduće integracije
   n8n:

@@ -143,7 +143,16 @@ def seo_audit() -> dict:
     return {"brands": len(done)}
 
 
+def social_due() -> dict:
+    """Svakih 30 min: objavi zakazane objave kojima je došlo vrijeme."""
+    if not _guard():
+        return {"skipped": "paused"}
+    from . import actions
+    return {"published": actions.publish_due()}
+
+
 JOBS = {
+    "social_due": social_due,
     "seo_audit": seo_audit,
     "daily_report": daily_report,
     "ads_optimize": ads_optimize,

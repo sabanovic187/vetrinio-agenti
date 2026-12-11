@@ -32,6 +32,29 @@ def send(text: str, buttons: list[list[tuple[str, str]]] | None = None) -> int |
     return msg_id
 
 
+def send_photos(refs: list[str], caption: str = "") -> None:
+    """Šalje 1-10 slika (URL ili lokalna putanja u media folderu) kao album, s opisom na prvoj."""
+    token, chat = config.env("TELEGRAM_BOT_TOKEN"), config.env("TELEGRAM_OWNER_CHAT_ID")
+    if not (token and chat and refs):
+        return
+    media, files = [], {}
+    for i, ref in enumerate(refs[:10]):
+        item: dict = {"type": "photo"}
+        if ref.startswith(("http://", "https://")):
+            item["media"] = ref
+        else:
+            with open(ref, "rb") as f:
+                files[f"f{i}"] = (f"f{i}.jpg", f.read())
+            item["media"] = f"attach://f{i}"
+        if i == 0 and caption:
+            item["caption"] = caption[:1000]
+        media.append(item)
+    import json
+    r = httpx.post(f"https://api.telegram.org/bot{token}/sendMediaGroup", timeout=60,
+                   data={"chat_id": chat, "media": json.dumps(media)}, files=files or None)
+    r.raise_for_status()
+
+
 def _split(text: str, limit: int = 3800) -> list[str]:
     """Telegram prima do 4096 znakova; duge poruke dijelimo po praznim redovima / redovima, bez gubitka teksta."""
     if len(text) <= limit:

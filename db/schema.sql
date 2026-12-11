@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS actions (
     action_type     TEXT NOT NULL,               -- npr. 'shopify.create_discount'
     payload         JSONB NOT NULL,
     reason          TEXT NOT NULL,               -- zašto agent to predlaže
-    status          TEXT NOT NULL,               -- blocked | awaiting_approval | approved | rejected | executed | failed | needs_integration
+    status          TEXT NOT NULL,               -- blocked | awaiting_approval | approved | scheduled | rejected | executed | failed | needs_integration
     kontrolor       JSONB,                       -- nalaz Kontrolora
     decided_by      TEXT,                        -- 'policy' | 'owner'
     result          JSONB,
@@ -133,4 +133,11 @@ CREATE TABLE IF NOT EXISTS agent_runs (
     error           TEXT,
     started_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     finished_at     TIMESTAMPTZ
+);
+
+-- Pristupi za društvene mreže (OAuth tokeni koji se sami obnavljaju)
+CREATE TABLE IF NOT EXISTS integrations (
+    key         TEXT PRIMARY KEY,                -- instagram | tiktok
+    value       JSONB NOT NULL,
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );

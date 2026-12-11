@@ -144,9 +144,13 @@ def list_products(brand: str, search: str | None = None, limit: int = 200) -> li
 def get_product(brand: str, product_id: str) -> dict:
     q = """query($id: ID!) { product(id: $id) {
         id title handle descriptionHtml productType vendor tags status
-        seo { title description }
+        seo { title description } onlineStoreUrl
+        media(first: 10) { nodes { ... on MediaImage { image { url altText } } } }
         variants(first: 50) { edges { node { id title sku price compareAtPrice inventoryQuantity } } } } }"""
-    return graphql(brand, q, {"id": product_id})["product"]
+    p = graphql(brand, q, {"id": product_id})["product"]
+    if p and isinstance(p.get("media"), dict):
+        p["image_urls"] = [n["image"]["url"] for n in p.pop("media")["nodes"] if (n or {}).get("image")]
+    return p
 
 
 def by_category(orders: list[dict]) -> dict:

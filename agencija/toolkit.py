@@ -154,7 +154,7 @@ AGENTS: dict[str, dict] = {
     "researcher":     {"tools": ["save_note", "read_notes"], "shopify": True, "mcp": [], "web_search": True},
     "copywriter":     {"tools": ["save_creative", "list_creatives", "read_notes", "kpi_history", "rotation_plan"], "shopify": True, "mcp": []},
     "visual":         {"tools": ["save_creative", "list_creatives", "read_notes", "rotation_plan"], "shopify": True, "mcp": []},
-    "social":         {"tools": ["rotation_plan", "list_creatives", "propose_action", "action_status", "read_notes", "save_note"], "shopify": False, "mcp": []},
+    "social":         {"tools": ["rotation_plan", "list_creatives", "propose_action", "action_status", "read_notes", "save_note"], "shopify": True, "mcp": []},
     "media_buyer":    {"tools": ["kpi_history", "rotation_plan", "category_states", "list_creatives", "propose_action", "action_status", "read_notes", "save_note"],
                        "shopify": False, "mcp": ["meta_ads", "google_ads"]},
     "email":          {"tools": ["list_creatives", "save_creative", "propose_action", "action_status", "read_notes"],

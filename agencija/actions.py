@@ -9,7 +9,7 @@ import datetime as dt
 import json
 
 from . import config, db, kontrolor, policy, telegram
-from .tools import mcp_remote, shopify
+from .tools import mcp_remote, shopify, social
 
 
 # --- Izvršioci po tipu radnje ------------------------------------------------
@@ -30,6 +30,10 @@ def _exec_mcp(brand: str, p: dict) -> dict:
     return {"output": mcp_remote.call_tool(p["server"], p["tool"], p.get("args", {}))}
 
 
+def _exec_social_post(brand: str, p: dict) -> dict:
+    return social.publish(brand, p)
+
+
 EXECUTORS = {
     "shopify.update_product_seo": _exec_update_product,
     "shopify.update_product_copy": _exec_update_product,
@@ -43,7 +47,8 @@ EXECUTORS = {
     "email.send_to_full_list": _exec_mcp,
     "email.change_flow": _exec_mcp,
     "mcp.call": _exec_mcp,
-    # social.* i support.* dobijaju izvršioce kad povežemo Meta Graph API i inbox (Faza 2)
+    "social.publish_post": _exec_social_post,
+    # social.reply_comment i support.* dobijaju izvršioce kad povežemo inbox
 }
 
 
@@ -86,12 +91,26 @@ def _ask_owner(action_id, brand, agent, action_type, payload, reason, rev, polic
     if rev.findings:
         lines.append("<b>Kontrolor:</b> " + e("; ".join(f.message for f in rev.findings)))
     lines.append(f"<i>{e(policy_reason)}</i>")
+    if action_type == "social.publish_post":
+        _preview_images(brand, payload)
     try:
         msg_id = telegram.send("\n".join(lines), [[("✅ Da", f"ok:{action_id}"), ("❌ Ne", f"ne:{action_id}")]])
         if msg_id:
             db.execute("UPDATE actions SET telegram_msg_id = %s WHERE id = %s", (msg_id, action_id))
     except Exception:  # noqa: BLE001  Telegram nedostupan: radnja ostaje na čekanju, vidi se u /status
         pass
+
+
+def _preview_images(brand: str, payload: dict) -> None:
+    """Prije pitanja za odobrenje pošalji vlasniku slike objave, da vidi šta tačno ide van."""
+    try:
+        refs = social.resolve_images(brand, payload)
+        telegram.send_photos(refs, caption=social.caption(payload, 1000))
+    except Exception as ex:  # noqa: BLE001
+        try:
+            telegram.send(f"⚠️ Pregled slike nije uspio: {telegram.esc(ex)}")
+        except Exception:  # noqa: BLE001
+            pass
 
 
 # --- Odluka vlasnika i izvršenje ------------------------------------------------
@@ -117,6 +136,9 @@ def execute(action_id: int) -> dict:
         db.execute("UPDATE actions SET status = 'blocked' WHERE id = %s", (action_id,))
         return {"status": "blocked"}
 
+    if a["action_type"] == "social.publish_post" and social.scheduled_in_future(a["payload"]):
+        db.execute("UPDATE actions SET status = 'scheduled' WHERE id = %s", (action_id,))
+        return {"status": "scheduled", "note": f"Objava je zakazana za {a['payload'].get('scheduled_at')}."}
     fn = EXECUTORS.get(a["action_type"])
     if fn is None:
         db.execute("UPDATE actions SET status = 'needs_integration' WHERE id = %s", (action_id,))
@@ -137,3 +159,29 @@ def run_approved_backlog() -> int:
     for r in rows:
         execute(r["id"])
     return len(rows)
+
+
+def publish_due() -> int:
+    """Objavljuje zakazane objave kojima je došlo vrijeme (poziva se svakih 30 min)."""
+    rows = db.query("SELECT id, payload FROM actions WHERE status = 'scheduled' ORDER BY id")
+    n = 0
+    for r in rows:
+        if social.scheduled_in_future(r["payload"]):
+            continue
+        db.execute("UPDATE actions SET status = 'approved' WHERE id = %s", (r["id"],))
+        res = execute(r["id"])
+        n += 1
+        try:
+            _report(r["id"], res)
+        except Exception:  # noqa: BLE001
+            pass
+    return n
+
+
+def _report(action_id: int, res: dict) -> None:
+    e = telegram.esc
+    if res.get("status") == "executed":
+        links = [x.get("permalink") or x.get("note") or x.get("platform") for x in res["result"].get("published", [])]
+        telegram.send(f"📣 Objava #{action_id} je objavljena.\n" + "\n".join(e(str(l)) for l in links if l))
+    elif res.get("status") == "failed":
+        telegram.send(f"⚠️ Objava #{action_id} nije uspjela: {e(res.get('error', ''))}")

@@ -7,3 +7,4 @@ uvicorn>=0.30
 python-telegram-bot>=21.0
 mcp>=1.10
 pytest>=8.0
+pillow>=10.0

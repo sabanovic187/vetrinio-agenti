@@ -89,8 +89,15 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     result = await asyncio.to_thread(actions.owner_decision, action_id, verb == "ok")
     label = {"executed": "✅ Odobreno i izvršeno", "rejected": "❌ Odbijeno", "failed": "⚠️ Odobreno, ali izvršenje nije uspjelo",
              "needs_integration": "✅ Odobreno; izvršava se ručno dok ne povežemo integraciju",
-             "approved": "✅ Odobreno; izvršava se nakon /nastavi"}.get(result.get("status"), f"Status: {result.get('status')}")
+             "approved": "✅ Odobreno; izvršava se nakon /nastavi",
+             "scheduled": "✅ Odobreno i zakazano"}.get(result.get("status"), f"Status: {result.get('status')}")
     extra = f"\n{result['error']}" if result.get("error") else ""
+    if result.get("note"):
+        extra += f"\n{result['note']}"
+    for pub in (result.get("result") or {}).get("published", []) if isinstance(result.get("result"), dict) else []:
+        extra += f"\n{pub.get('platform')}: {pub.get('permalink') or pub.get('note') or 'poslano'}"
+    for err in (result.get("result") or {}).get("errors", []) if isinstance(result.get("result"), dict) else []:
+        extra += f"\n⚠️ {err}"
     await q.edit_message_reply_markup(reply_markup=None)
     await q.message.reply_text(f"#{action_id}: {label}{extra}")
 
