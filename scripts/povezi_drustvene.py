@@ -3,6 +3,7 @@
 Pokretanje na serveru:
     docker compose exec agents python scripts/povezi_drustvene.py instagram
     docker compose exec agents python scripts/povezi_drustvene.py tiktok
+    docker compose exec agents python scripts/povezi_drustvene.py pinterest
     docker compose exec agents python scripts/povezi_drustvene.py status
 
 Skripta ispiše link. Otvori ga u pregledniku, prijavi se na profil Vetrinio i dozvoli pristup.
@@ -94,8 +95,29 @@ def tiktok() -> None:
     print(f"\nGOTOVO: TikTok je povezan (način objave: {mode}).")
 
 
+def pinterest() -> None:
+    app_id, secret = _need("PINTEREST_APP_ID", "PINTEREST_APP_SECRET")
+    state = secrets.token_urlsafe(12)
+    url = "https://www.pinterest.com/oauth/?" + urlencode({
+        "client_id": app_id, "redirect_uri": REDIRECT, "response_type": "code", "state": state,
+        "scope": "boards:read,boards:write,pins:read,pins:write,user_accounts:read"})
+    print("\n1) Otvori ovaj link i prijavi se na Pinterest Vetrinio:\n\n" + url + "\n")
+    code = _code_from(input("2) Zalijepi adresu na koju te vratio (počinje s https://vetrinio.com/?code=):\n> "), state)
+    r = httpx.post(f"{social.PIN_API}/oauth/token", timeout=30, auth=(app_id, secret), data={
+        "grant_type": "authorization_code", "code": code, "redirect_uri": REDIRECT})
+    body = r.json()
+    if "access_token" not in body:
+        sys.exit(f"Pinterest nije dao token: {body.get('message') or r.text[:300]}")
+    me = httpx.get(f"{social.PIN_API}/user_account", timeout=30,
+                   headers={"Authorization": f"Bearer {body['access_token']}"}).json()
+    social.save_integration("pinterest", {
+        "access_token": body["access_token"], "refresh_token": body.get("refresh_token"),
+        "expires_at": time.time() + int(body.get("expires_in", 2592000)), "username": me.get("username")})
+    print(f"\nGOTOVO: Pinterest {me.get('username') or ''} je povezan.")
+
+
 def status() -> None:
-    for k in ("instagram", "tiktok"):
+    for k in ("instagram", "tiktok", "pinterest"):
         v = social.get_integration(k)
         if not v:
             print(f"{k}: nije povezan")
@@ -105,5 +127,5 @@ def status() -> None:
 
 
 if __name__ == "__main__":
-    {"instagram": instagram, "tiktok": tiktok, "status": status}.get(
+    {"instagram": instagram, "tiktok": tiktok, "pinterest": pinterest, "status": status}.get(
         (sys.argv[1:] or ["status"])[0], status)()

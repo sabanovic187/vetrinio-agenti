@@ -110,3 +110,31 @@ def test_tiktok_obnavlja_token(tokens, monkeypatch):
 def test_publish_bez_povezane_platforme():
     with pytest.raises(social.SocialError, match="facebook"):
         social.publish("store", {"platforms": ["facebook"], "images": [CDN]})
+
+
+def test_pinterest_pin_na_tabli_kategorije(tokens):
+    tokens["pinterest"] = {"access_token": "PT", "refresh_token": "R", "expires_at": time.time() + 20 * 86400}
+    seen = []
+
+    def handler(req: httpx.Request):
+        assert req.headers["authorization"] == "Bearer PT"
+        seen.append((req.method, req.url.path, json.loads(req.content) if req.content else None))
+        if req.url.path.endswith("/boards") and req.method == "GET":
+            return httpx.Response(200, json={"items": [{"id": "B1", "name": "Toys & Kids"}]})
+        if req.url.path.endswith("/pins"):
+            return httpx.Response(201, json={"id": "P9"})
+        return httpx.Response(404, json={"message": "?"})
+
+    c = httpx.Client(transport=httpx.MockTransport(handler))
+    res = social.publish_pinterest("store", {"title": "Wooden camera toy", "text": "Rainbow fun", "category": "toys",
+                                             "link": "https://vetrinio.com/products/x", "images": [CDN]}, client=c)
+    pin = seen[-1][2]
+    assert res["pin_id"] == "P9" and pin["board_id"] == "B1" and pin["link"] == "https://vetrinio.com/products/x"
+    assert pin["media_source"] == {"source_type": "image_url", "url": CDN}
+
+
+def test_pinterest_link_samo_na_prodavnicu(tokens):
+    tokens["pinterest"] = {"access_token": "PT", "refresh_token": "R", "expires_at": time.time() + 20 * 86400}
+    c = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"items": []})))
+    with pytest.raises(social.SocialError, match="prodavnicu"):
+        social.publish_pinterest("store", {"text": "x", "images": [CDN], "link": "https://evil.example.com"}, client=c)

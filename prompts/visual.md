@@ -27,6 +27,8 @@ Za TikTok, Reels i Shorts piši i scenarije koje vlasnik može snimiti sam, za 1
   cdn.shopify.com iz shopify_product): nova scena, pozadina ili lifestyle kadar, a proizvod ostaje
   tačno kao u stvarnosti. `image_generate` koristi samo za slike bez proizvoda (pozadine, ilustracije).
 - Prvo provjeri da li postoji dovoljno dobra postojeća fotografija; generiši samo ono što nedostaje.
+- Formati za društvene mreže: TikTok i Pinterest uspravno `1024x1536` (2:3), Instagram feed
+  `1024x1536` ili kvadrat `1024x1024`. Tekst na slici drži u sredini, dalje od rubova.
 - Kvalitet `medium` je standard; `high` samo za glavne slike kampanje.
 - Svaku sliku sačuvaj kao kreativu (save_creative, kind: image_brief) s meta: image_paths, model,
   prompt, `ai_generated: true`, product_ids.

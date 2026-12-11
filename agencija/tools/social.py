@@ -32,6 +32,7 @@ from . import shopify
 MEDIA_DIR = Path(os.environ.get("MEDIA_DIR", "/media"))
 IG_GRAPH = "https://graph.instagram.com/v23.0"
 TT_API = "https://open.tiktokapis.com/v2"
+PIN_API = "https://api.pinterest.com/v5"
 CDN_FILES = re.compile(r"^https://cdn\.shopify\.com/s/files/[\d/]+/files/(?P<name>[^?]+)")
 
 
@@ -278,9 +279,69 @@ def publish_tiktok(brand: str, payload: dict, *, client: httpx.Client | None = N
             "note": "Objava čeka u TikTok aplikaciji (Inbox / obavijesti): otvori je i tapni Objavi." if mode != "direct" else None}
 
 
+# --- Pinterest (API v5) ---------------------------------------------------------------
+
+def _pin_token(client: httpx.Client) -> dict:
+    tok = get_integration("pinterest")
+    if not tok:
+        raise SocialError("Pinterest nije povezan. Pokreni: docker compose exec agents python scripts/povezi_drustvene.py pinterest")
+    if tok.get("expires_at", 0) - _now() < 3 * 86400:
+        r = client.post(f"{PIN_API}/oauth/token", auth=(config.env("PINTEREST_APP_ID") or "", config.env("PINTEREST_APP_SECRET") or ""),
+                        data={"grant_type": "refresh_token", "refresh_token": tok["refresh_token"]})
+        body = r.json()
+        if r.status_code >= 400 or "access_token" not in body:
+            raise SocialError(f"Pinterest obnova tokena nije uspjela: {body.get('message') or r.text[:200]}. Ponovo poveži Pinterest.")
+        tok = {**tok, "access_token": body["access_token"], "refresh_token": body.get("refresh_token", tok["refresh_token"]),
+               "expires_at": _now() + int(body.get("expires_in", 2592000))}
+        save_integration("pinterest", tok)
+    return tok
+
+
+def _pin(client: httpx.Client, method: str, path: str, token: str, **kw) -> dict:
+    r = client.request(method, f"{PIN_API}/{path}", headers={"Authorization": f"Bearer {token}"}, **kw)
+    body = r.json() if r.content else {}
+    if r.status_code >= 400:
+        raise SocialError(f"Pinterest: {body.get('message') or r.text[:300]}")
+    return body
+
+
+def _pin_board(client: httpx.Client, token: str, name: str) -> str:
+    """Tabla po kategoriji (npr. 'Toys & Kids'); napravi je ako ne postoji."""
+    boards = _pin(client, "GET", "boards", token, params={"page_size": 100}).get("items", [])
+    for b in boards:
+        if b.get("name", "").lower() == name.lower():
+            return b["id"]
+    return _pin(client, "POST", "boards", token, json={"name": name, "privacy": "PUBLIC"})["id"]
+
+
+BOARD_NAMES = {"elektronika": "Tech & Gadgets", "kozmetika": "Beauty & Care", "fashion": "Fashion Finds",
+               "home": "Home & Living", "pets": "Pet Lovers", "baby": "Baby Essentials", "toys": "Toys & Kids",
+               "fitness": "Fitness & Active", "jewelry": "Jewelry & Accessories"}
+
+
+def publish_pinterest(brand: str, payload: dict, *, client: httpx.Client | None = None) -> dict:
+    """Jedan pin po objavi (prva slika), s linkom na proizvod ili prodavnicu."""
+    c = client or httpx.Client(timeout=60)
+    token = _pin_token(c)["access_token"]
+    url = public_url(brand, resolve_images(brand, payload)[0], client=c)
+    board = payload.get("board") or BOARD_NAMES.get(payload.get("category") or "", "Vetrinio Finds")
+    link = payload.get("link") or f"https://{config.brand(brand).get('public_domain') or config.brand(brand)['shop_domain']}/"
+    if urlparse(link).hostname not in {config.brand(brand).get("public_domain"), config.brand(brand).get("shop_domain")}:
+        raise SocialError("Pin smije voditi samo na našu prodavnicu.")
+    text = (payload.get("text") or "").strip()
+    body = {"board_id": _pin_board(c, token, board), "link": link,
+            "title": (payload.get("title") or text.split("\n")[0])[:100],
+            "description": caption(payload, 500),
+            "alt_text": (payload.get("alt_text") or payload.get("title") or "")[:500],
+            "media_source": {"source_type": "image_url", "url": url}}
+    pin = _pin(c, "POST", "pins", token, json=body)
+    return {"platform": "pinterest", "pin_id": pin.get("id"), "permalink": f"https://www.pinterest.com/pin/{pin.get('id')}/",
+            "board": board, "images": [url]}
+
+
 # --- Ulaz za izvršioca ---------------------------------------------------------------
 
-PUBLISHERS = {"instagram": publish_instagram, "tiktok": publish_tiktok}
+PUBLISHERS = {"instagram": publish_instagram, "tiktok": publish_tiktok, "pinterest": publish_pinterest}
 
 
 def scheduled_in_future(payload: dict, now: dt.datetime | None = None) -> bool:
