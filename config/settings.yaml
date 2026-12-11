@@ -28,16 +28,15 @@ brands:
 # Kategorije prodavnice. Proizvod pripada kategoriji po Shopify 'Product type' ili tagu.
 # rules = dodatna EU pravila koja Kontrolor primjenjuje na sadržaj te kategorije.
 categories:
-  elektronika: { name: Elektronika,        product_types: [], tags: [elektronika], rules: [elektronika] }
-  kozmetika:   { name: Kozmetika,          product_types: [], tags: [kozmetika],   rules: [kozmetika] }
-  fashion:     { name: Moda,               product_types: [], tags: [fashion],     rules: [] }
-  home:        { name: Dom,                product_types: [], tags: [home],        rules: [] }
-  pets:        { name: Kućni ljubimci,     product_types: [], tags: [pets],        rules: [ljubimci] }
-  baby:        { name: Bebe,               product_types: [], tags: [baby],        rules: [djeca] }
-  toys:        { name: Igračke,            product_types: [], tags: [toys],        rules: [djeca] }
-  fitness:     { name: Fitness,            product_types: [], tags: [fitness],     rules: [suplementi] }
-  jewelry:     { name: Nakit,              product_types: [], tags: [jewelry],     rules: [nakit] }
-  # TODO: dodaj ostale kategorije u istom obliku
+  elektronika: { name: Elektronika,        product_types: ["AirPods Accessories", "Keyboards", "Earbuds & Headphones", "Mouse Pads", "Computer Mice", "Pet Tech", "Tech Organizers", "Desk Accessories", "Webcams & Video Lights"], tags: [elektronika], rules: [elektronika] }
+  kozmetika:   { name: Kozmetika,          product_types: ["Makeup Tools", "Face Products", "Skincare Products", "Lip Products", "Makeup Sets", "Cosmetic Bags", "Wigs & Hairpieces", "Body Scales", "Packaging Supplies"], tags: [kozmetika],   rules: [kozmetika] }
+  fashion:     { name: Moda,               product_types: ["Dresses", "Shoes", "Kids Clothing", "Tops & T-Shirts", "Men's Watches", "Women's Watches", "Fashion Accessories", "Shirts & Blouses", "Kids Accessories", "Jackets & Coats", "Outerwear", "Activewear", "Pants & Jeans", "Hair Accessories", "Socks & Tights", "Sweaters & Hoodies", "Matching Sets", "Skirts & Shorts", "Accessories", "Hats & Hair Accessories", "Sunglasses", "Suits & Blazers", "Unisex Watches", "Eyewear Accessories", "Jumpsuits", "Maternity Essentials"], tags: [fashion],     rules: [] }
+  home:        { name: Dom,                product_types: ["Wall Art", "Lamps & Lighting", "Storage Organizers", "Figurines & Sculptures", "Vases & Planters", "Clocks", "Night Lights & Projectors", "Wall Decals", "Candles & Fragrance", "Home Care", "Gifts & Collectibles", "Window Decor", "Seasonal Decor", "Home Accents", "Drinkware", "Storage & Organisation", "Lighting", "Keepsakes & Props", "Craft Supplies"], tags: [home],        rules: [] }
+  pets:        { name: Kućni ljubimci,     product_types: ["Pet Toys", "Feeding & Water", "Grooming", "Pet Beds", "Pet Apparel", "Training Aids", "Pet Memorials", "Carriers & Travel", "Doors & Gates", "Pet Stairs", "Small Pet Supplies", "Collars & Leashes"], tags: [pets],        rules: [ljubimci] }
+  baby:        { name: Bebe,               product_types: ["Feeding & Nursing", "Strollers & Accessories", "Bath & Grooming", "Baby & Toddler Toys", "Pacifiers & Teethers", "Safety Gear", "Blankets & Bedding", "Nappies & Changing", "Home Safety", "Play Mats"], tags: [baby],        rules: [djeca] }
+  toys:        { name: Igračke,            product_types: ["Pretend Play Toys", "Montessori Toys", "Puzzles", "Squishy Toys", "Fidget Toys", "Games", "Speed Cubes", "STEM Toys", "Outdoor Toys", "Building Toys", "Toys", "Vehicle Toys", "Musical Toys", "Craft Kits", "Plush Collectibles", "Light-Up Toys"], tags: [toys],        rules: [djeca] }
+  fitness:     { name: Fitness,            product_types: ["Grip & Forearm Trainers", "Lifting Accessories", "Push-Up & Pull-Up Gear", "Yoga & Pilates Gear", "Cardio Equipment", "Resistance Bands", "Ab & Core Trainers", "Exercise Mats & Flooring", "Body Toning Devices", "Recovery Tools", "Gym Decor & Gifts"], tags: [fitness],     rules: [suplementi] }
+  jewelry:     { name: Nakit,              product_types: ["Jewellery Sets", "Bridal Jewellery Sets", "Bangles", "Bracelets", "Rings", "Necklaces", "Bracelet Sets", "Bridal Rings"], tags: [jewelry],     rules: [nakit] }
 
 # Rotacija marketinga: izviđanje svih kategorija, stalni test i pobjednici.
 rotation:
