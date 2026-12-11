@@ -1,5 +1,5 @@
 {
-  "name": "AI agencija – rasporedi",
+  "name": "Vetrinio - rasporedi",
   "nodes": [
     {
       "id": "t0",
@@ -407,5 +407,6 @@
     "timezone": "Europe/Sarajevo",
     "executionOrder": "v1"
   },
-  "active": false
+  "active": false,
+  "id": "vetrinioRasporedi01"
 }
