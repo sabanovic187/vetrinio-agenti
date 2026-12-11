@@ -1,0 +1,411 @@
+{
+  "name": "AI agencija – rasporedi",
+  "nodes": [
+    {
+      "id": "t0",
+      "name": "Dnevni izvještaj (raspored)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        200
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 7 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "h0",
+      "name": "Dnevni izvještaj (poziv)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://agents:8000/jobs/daily_report",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-agencija-token",
+              "value": "={{ $env.AGENCIJA_API_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "t1",
+      "name": "Optimizacija oglasa (raspored)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        360
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 6 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "h1",
+      "name": "Optimizacija oglasa (poziv)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        360
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://agents:8000/jobs/ads_optimize",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-agencija-token",
+              "value": "={{ $env.AGENCIJA_API_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "t2",
+      "name": "Zadaci jutro (raspored)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        520
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "h2",
+      "name": "Zadaci jutro (poziv)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        520
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://agents:8000/jobs/run_tasks",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-agencija-token",
+              "value": "={{ $env.AGENCIJA_API_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "t3",
+      "name": "Zadaci popodne (raspored)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        680
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 14 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "h3",
+      "name": "Zadaci popodne (poziv)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        680
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://agents:8000/jobs/run_tasks",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-agencija-token",
+              "value": "={{ $env.AGENCIJA_API_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "t4",
+      "name": "Plan sedmice (raspored)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        840
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * 1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "h4",
+      "name": "Plan sedmice (poziv)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        840
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://agents:8000/jobs/weekly_plan",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-agencija-token",
+              "value": "={{ $env.AGENCIJA_API_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "t5",
+      "name": "Mjesečni izvještaj (raspored)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        1000
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 1 * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "h5",
+      "name": "Mjesečni izvještaj (poziv)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        1000
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://agents:8000/jobs/monthly_report",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-agencija-token",
+              "value": "={{ $env.AGENCIJA_API_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "t6",
+      "name": "SEO audit (raspored)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        1160
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10 2 * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "h6",
+      "name": "SEO audit (poziv)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        1160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://agents:8000/jobs/seo_audit",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-agencija-token",
+              "value": "={{ $env.AGENCIJA_API_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Dnevni izvještaj (raspored)": {
+      "main": [
+        [
+          {
+            "node": "Dnevni izvještaj (poziv)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Optimizacija oglasa (raspored)": {
+      "main": [
+        [
+          {
+            "node": "Optimizacija oglasa (poziv)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zadaci jutro (raspored)": {
+      "main": [
+        [
+          {
+            "node": "Zadaci jutro (poziv)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zadaci popodne (raspored)": {
+      "main": [
+        [
+          {
+            "node": "Zadaci popodne (poziv)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan sedmice (raspored)": {
+      "main": [
+        [
+          {
+            "node": "Plan sedmice (poziv)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mjesečni izvještaj (raspored)": {
+      "main": [
+        [
+          {
+            "node": "Mjesečni izvještaj (poziv)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SEO audit (raspored)": {
+      "main": [
+        [
+          {
+            "node": "SEO audit (poziv)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Europe/Sarajevo",
+    "executionOrder": "v1"
+  },
+  "active": false
+}

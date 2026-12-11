@@ -1,0 +1,29 @@
+# Izolovani kontejner za agente koji koriste vanjske skillove (Claude Agent SDK).
+# NEMA pristup bazi ni ključevima za Shopify, Meta, Klaviyo i Google Ads.
+# Sve radnje prema vani ide preko internog API-ja glavnog kontejnera (Kontrolor + odobrenja).
+FROM python:3.12-slim
+
+ENV PYTHONUNBUFFERED=1 TZ=Europe/Sarajevo PLUGINS_DIR=/opt/plugins PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        git ca-certificates nodejs \
+        libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
+
+# Skillovi tačno na zaključanom commitu (vendor/skills.lock)
+COPY vendor/skills.lock vendor/fetch_skills.sh /opt/vendor/
+RUN bash /opt/vendor/fetch_skills.sh /opt/plugins
+
+COPY requirements-skills.txt /tmp/
+RUN pip install --no-cache-dir -r /tmp/requirements-skills.txt \
+        -r /opt/plugins/claude-seo/requirements.txt \
+        -r /opt/plugins/claude-blog/requirements.txt \
+    && python -m playwright install --with-deps chromium
+
+RUN useradd -m -u 1000 agent && mkdir -p /work /media && chown agent /work /media
+WORKDIR /app
+COPY agencija ./agencija
+COPY config ./config
+COPY prompts ./prompts
+COPY rules ./rules
+USER agent
+CMD ["uvicorn", "agencija.skills_runner:app", "--host", "0.0.0.0", "--port", "8100"]

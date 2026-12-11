@@ -1,0 +1,92 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: agencija
+      POSTGRES_USER: agencija
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agencija -d agencija"]
+      interval: 10s
+      retries: 5
+
+  # Agenti + API za pokretanje poslova (n8n ga zove po rasporedu)
+  agents:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://agencija:${POSTGRES_PASSWORD}@db:5432/agencija
+      SKILL_RUNNER_URL: http://skills:8100
+    command: ["uvicorn", "agencija.api:app", "--host", "0.0.0.0", "--port", "8000"]
+    depends_on:
+      db: { condition: service_healthy }
+    volumes:
+      - ./config:/app/config:ro
+      - ./prompts:/app/prompts:ro
+      - ./rules:/app/rules:ro
+      - media:/media:ro
+    expose: ["8000"]
+
+  # Agenti sa skillovima (SEO, Vizuelni) u izolaciji: bez baze i bez ključeva za prodavnice i oglase
+  skills:
+    build:
+      context: .
+      dockerfile: Dockerfile.skills
+    restart: unless-stopped
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      SKILL_RUNNER_TOKEN: ${SKILL_RUNNER_TOKEN}
+      SKILL_TOOLS_TOKEN: ${SKILL_TOOLS_TOKEN}
+      AGENCIJA_API_URL: http://agents:8000
+    volumes:
+      - ./config:/app/config:ro
+      - ./prompts:/app/prompts:ro
+      - ./rules:/app/rules:ro
+      - media:/media
+      - skillwork:/work
+    expose: ["8100"]
+    depends_on: [agents]
+
+  # Telegram bot: odobrenja, /stop, /status
+  bot:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://agencija:${POSTGRES_PASSWORD}@db:5432/agencija
+    command: ["python", "-m", "agencija.bot"]
+    depends_on:
+      db: { condition: service_healthy }
+    volumes:
+      - ./config:/app/config:ro
+      - ./prompts:/app/prompts:ro
+      - ./rules:/app/rules:ro
+
+  # Rasporedi (cron) i buduće integracije
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    restart: unless-stopped
+    environment:
+      GENERIC_TIMEZONE: Europe/Sarajevo
+      TZ: Europe/Sarajevo
+      N8N_SECURE_COOKIE: "false"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"   # rasporedi čitaju AGENCIJA_API_TOKEN
+      AGENCIJA_API_TOKEN: ${AGENCIJA_API_TOKEN}
+    ports:
+      - "127.0.0.1:5678:5678"     # samo lokalno; pristup preko SSH tunela
+    volumes:
+      - n8ndata:/home/node/.n8n
+    depends_on: [agents]
+
+volumes:
+  pgdata:
+  media:
+  skillwork:
+  n8ndata:

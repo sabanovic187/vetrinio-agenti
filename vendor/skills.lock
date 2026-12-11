@@ -1,0 +1,6 @@
+# Vanjski skillovi, zaključani na tačan commit (pregledano 2026-12-08).
+# Format: ime  repozitorij  commit
+# Ažuriranje: promijeni commit tek nakon pregleda promjena (git diff stari..novi).
+claude-seo      https://github.com/AgriciDaniel/claude-seo.git      b209a0976b2bf5b1363c537c2505a53c2680316f
+claude-blog     https://github.com/AgriciDaniel/claude-blog.git     cb1e6b6006a902424e72820e25b5a5b37ab25825
+banana-claude   https://github.com/AgriciDaniel/banana-claude.git   08e329b37dae396fc869c10d3494c5950d1d61c2

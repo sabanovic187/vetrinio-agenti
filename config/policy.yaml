@@ -1,0 +1,51 @@
+# Pravila autonomije: šta agent smije sam, a šta ide tebi na Telegram.
+#
+# Odluka se donosi ovim redom:
+#   1. forbidden: true       -> agent to nikad ne radi (blokirano)
+#   2. Kontrolor kaže block  -> blokirano
+#   3. risk: high            -> uvijek tvoje odobrenje
+#   4. kanal nije autonoman  -> tvoje odobrenje
+#   5. Kontrolor kaže review -> tvoje odobrenje
+#   6. inače                 -> agent izvršava sam
+#
+# Autonomiju kanala uključuješ kad kanal pokaže stabilne rezultate (Faza 5).
+
+channels:
+  content:  { autonomous: true }    # interni nacrti, nema efekta prema vani
+  seo:      { autonomous: false }
+  social:   { autonomous: false }
+  email:    { autonomous: false }
+  ads:      { autonomous: false, read_only: true }   # prve 2 sedmice: samo čitanje i prijedlozi
+  shop:     { autonomous: false }
+  support:  { autonomous: false }
+
+action_types:
+  # Shopify
+  shopify.update_product_seo:   { channel: seo,  risk: low }
+  shopify.update_product_copy:  { channel: seo,  risk: low }
+  shopify.create_discount:      { channel: shop, risk: medium }
+  shopify.change_price:         { channel: shop, risk: high }
+  shopify.delete_product:       { forbidden: true }
+  shopify.refund:               { forbidden: true }      # povrati novca: samo ti
+
+  # Oglasi (izvršava se preko Meta / Google MCP)
+  ads.pause:                    { channel: ads, risk: low }
+  ads.change_budget:            { channel: ads, risk: medium }
+  ads.create_campaign:          { channel: ads, risk: high }
+  ads.launch_creative_test:     { channel: ads, risk: medium }
+  ads.raise_account_limit:      { forbidden: true }
+
+  # Email i SMS (Klaviyo)
+  email.send_campaign:          { channel: email, risk: medium }
+  email.send_to_full_list:      { channel: email, risk: high }
+  email.change_flow:            { channel: email, risk: high }
+
+  # Društvene mreže
+  social.publish_post:          { channel: social, risk: low }
+  social.reply_comment:         { channel: social, risk: low }
+
+  # Podrška
+  support.reply_customer:       { channel: support, risk: low }
+
+  # Generički poziv MCP alata za pisanje (npr. Meta Ads MCP); uvijek visok rizik
+  mcp.call:                     { channel: ads, risk: high }

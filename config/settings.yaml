@@ -1,0 +1,93 @@
+# Glavna podešavanja agencije.
+# Sve što je označeno s TODO popunjavamo zajedno kad prodavnice budu gotove.
+
+models:
+  director: claude-opus-5-5        # planira i odlučuje
+  specialist: claude-sonnet-5-5    # većina agenata
+  routine: claude-haiku-5-5        # rutina: odgovori, klasifikacija, Kontrolor brzi pregled
+
+# Jedna prodavnica (superstore). Ključ 'store' je interni naziv; ime upisujemo kad ga izabereš.
+brands:
+  store:
+    name: "Vetrinio"
+    shop_domain: "p3hjrj-1s.myshopify.com"
+    env_prefix: SHOPIFY_STORE       # SHOPIFY_STORE_CLIENT_ID / _CLIENT_SECRET u .env
+    currency: EUR
+    markets: []                     # TODO npr. [DE, AT, HR, SI]
+    languages: []                   # TODO npr. [de, hr, en]
+    has_supplements: null           # TODO true/false: suplementi u fitness kategoriji
+    owner_on_camera: null           # TODO true/false: da li se pojavljuješ u videima
+    brand_book: config/brands/store.md
+    limits:
+      daily_ad_budget_eur: 0        # TODO tvrdi dnevni limit za SVE oglase; 0 = oglasi isključeni
+      max_budget_shift_pct: 20      # agent smije pomjerati budžet do ±20% između oglasa
+      max_auto_discount_pct: 10     # popust koji agent smije sam dati
+      max_discount_pct: 30          # iznad ovoga Kontrolor blokira
+      min_roas: null                # TODO prag ispod kojeg se oglas gasi (zavisi od marže)
+
+# Kategorije prodavnice. Proizvod pripada kategoriji po Shopify 'Product type' ili tagu.
+# rules = dodatna EU pravila koja Kontrolor primjenjuje na sadržaj te kategorije.
+categories:
+  elektronika: { name: Elektronika,        product_types: [], tags: [elektronika], rules: [elektronika] }
+  kozmetika:   { name: Kozmetika,          product_types: [], tags: [kozmetika],   rules: [kozmetika] }
+  fashion:     { name: Moda,               product_types: [], tags: [fashion],     rules: [] }
+  home:        { name: Dom,                product_types: [], tags: [home],        rules: [] }
+  pets:        { name: Kućni ljubimci,     product_types: [], tags: [pets],        rules: [ljubimci] }
+  baby:        { name: Bebe,               product_types: [], tags: [baby],        rules: [djeca] }
+  toys:        { name: Igračke,            product_types: [], tags: [toys],        rules: [djeca] }
+  fitness:     { name: Fitness,            product_types: [], tags: [fitness],     rules: [suplementi] }
+  jewelry:     { name: Nakit,              product_types: [], tags: [jewelry],     rules: [nakit] }
+  # TODO: dodaj ostale kategorije u istom obliku
+
+# Rotacija marketinga: izviđanje svih kategorija, stalni test i pobjednici.
+rotation:
+  test_share: 0.25              # dio dnevnog budžeta za oglase koji ide na test kategorija
+  test_slots_per_week: 3        # koliko kategorija se testira svake sedmice
+  test_days: 7                  # koliko traje jedan test (platforme trebaju ~sedmicu da nauče)
+  promote:                      # test -> pobjednik
+    min_orders: 10              # dovoljno podataka
+    min_roas: null              # TODO; ako je null koristi limits.min_roas
+  demote:                       # pobjednik -> nazad u rotaciju
+    max_days_below_roas: 7
+  organic_posts_per_day: 1      # organske objave se rotiraju kroz SVE kategorije
+
+# Vanjski MCP serveri (Meta oglasi, Klaviyo, Google Ads).
+# Agenti ih koriste SAMO za čitanje; svaka promjena ide kroz Kontrolora i odobrenje.
+mcp_servers:
+  meta_ads:
+    url: https://mcp.facebook.com/ads
+    token_env: META_ADS_MCP_TOKEN
+  klaviyo:
+    url: https://mcp.klaviyo.com/mcp
+    read_only_url: https://mcp.klaviyo.com/mcp?read-only=true
+    token_env: KLAVIYO_MCP_TOKEN
+  google_ads:
+    url: ""                          # TODO popunjavamo u Fazi 1
+    token_env: GOOGLE_ADS_MCP_TOKEN
+
+# Agenti koji rade u izolovanom kontejneru 'skills' (Claude Agent SDK + vanjski skillovi).
+# max_budget_usd je tvrdi limit troška Claude API-ja po jednom pokretanju.
+skill_agents:
+  seo:
+    plugins: [claude-seo, claude-blog]
+    max_turns: 120
+    max_budget_usd: 6          # puni SEO audit pokreće više pod-agenata; radi ga jednom mjesečno
+  visual:
+    # Slike: 'openai' (koristi tvoje OpenAI kredite) ili 'gemini' (banana-claude skill)
+    image_provider: openai
+    image_model: gpt-image-2.5-sunburst   # provjeriti cijenu po slici u OpenAI konzoli prije starta
+    image_quality: medium
+    max_images_per_day: 25     # tvrdi dnevni limit slika (oba provajdera)
+    max_turns: 60
+    max_budget_usd: 3
+    # Samo za image_provider: gemini
+    project_skills:
+      - { plugin: banana-claude, skill: banana }
+
+# Alati koje izvršava Anthropic (Istraživač koristi pretragu weba)
+server_tools:
+  - { type: web_search_20250305, name: web_search, max_uses: 15 }
+
+telegram:
+  daily_report_hour: 8              # Europe/Sarajevo
+timezone: Europe/Sarajevo
