@@ -17,8 +17,8 @@ channels:
   content:  { autonomous: true }    # interni nacrti, nema efekta prema vani
   seo:      { autonomous: false }
   social:   { autonomous: false }
-  email:    { autonomous: false }
-  ads:      { autonomous: false, read_only: true }   # prve 2 sedmice: samo čitanje i prijedlozi
+  email:    { autonomous: false, requires: KLAVIYO_MCP_TOKEN }   # dok Klaviyo nije povezan, agent pravi samo nacrte
+  ads:      { autonomous: false, read_only: true, requires: META_ADS_MCP_TOKEN }   # prve 2 sedmice: samo čitanje i prijedlozi
   shop:     { autonomous: false }
   support:  { autonomous: false }
 

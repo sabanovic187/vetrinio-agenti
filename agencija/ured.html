@@ -172,7 +172,7 @@ button{font:inherit;color:inherit}
 @media(max-width:860px){.lower{grid-template-columns:minmax(0,1fr)}}
 .lower h2{font-size:24px;margin-bottom:12px}
 .ap{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}
-.thumb{width:56px;height:70px;border-radius:8px;flex:none;display:grid;place-items:center;color:#fff;font:700 13px Inter}
+.thumb{width:56px;height:70px;border-radius:8px;flex:none;display:grid;place-items:center;color:#fff;font:700 12px Inter;text-align:center}
 .ap p{margin:2px 0 8px;color:var(--mut);font-size:14px}
 .ap b{font-size:15px}
 .btns{display:flex;gap:8px}
@@ -218,7 +218,8 @@ const KITCHEN=[{x:70,y:500},{x:120,y:540},{x:180,y:505},{x:215,y:560},{x:95,y:58
 
 let D=null,sel='director',known=new Set(),first=true,coffee=new Set();
 const st={};A.forEach((a,i)=>st[a.id]={s:'idle',kslot:i%KITCHEN.length});
-const TYPE={'social.publish_post':'Objava','shopify.update_seo':'SEO','shopify.create_discount':'Popust','shopify.update_product':'Proizvod'};
+const TYPE={'social.publish_post':'Objava','shopify.update_product_seo':'SEO','shopify.update_product_copy':'Opis','shopify.create_discount':'Popust','shopify.change_price':'Cijena'};
+const tlabel=t=>TYPE[t]||({email:'Mejl',ads:'Oglas',support:'Kupac',social:'Mreže'}[t.split('.')[0]])||'Radnja';
 const ns='http://www.w3.org/2000/svg';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -333,7 +334,7 @@ function render(){
   $('wb1').textContent=k.done_today;$('wb2').textContent=k.pending;
   const dm=$('demo');dm.className='demo'+(D.paused?' paused':'');dm.textContent=D.paused?'Agencija je pauzirana (/nastavi na Telegramu je pokreće ponovo).':'Uživo sa servera · osvježava se svakih 5 sekundi';
   $('tray').innerHTML=D.approvals.slice(0,4).map((p,i)=>`<rect x="${10+i*14}" y="${8-i*2}" width="20" height="18" rx="2" fill="#fff" stroke="${ag(p.agent).c}" stroke-width="2"/>`).join('');
-  $('approvals').innerHTML=D.approvals.length?D.approvals.map(p=>`<div class="ap">${p.image?`<img src="${esc(p.image+(p.image.includes('?')?'&':'?')+'width=200')}" alt="">`:`<div class="thumb" style="background:${ag(p.agent).c}">${esc((TYPE[p.type]||'Radnja').slice(0,4))}</div>`}<div><b>#${p.id} ${esc(p.title)}</b><p>${esc(p.reason)} · ${esc(nm(p.agent))}${p.platforms&&p.platforms.length?' · '+esc(p.platforms.join(', ')):''} · ${ago(p.t)}</p><div class="btns"><button class="ok" data-ok="${p.id}">Odobri</button><button data-no="${p.id}">Odbij</button></div></div></div>`).join(''):'<div class="empty">Ništa ne čeka. Agenti rade dalje.</div>';
+  $('approvals').innerHTML=D.approvals.length?D.approvals.map(p=>`<div class="ap">${p.image?`<img src="${esc(p.image+(p.image.includes('?')?'&':'?')+'width=200')}" alt="">`:`<div class="thumb" style="background:${ag(p.agent).c}">${esc(tlabel(p.type))}</div>`}<div><b>#${p.id} ${esc(p.title)}</b><p>${esc(p.reason)} · ${esc(nm(p.agent))}${p.platforms&&p.platforms.length?' · '+esc(p.platforms.join(', ')):''} · ${ago(p.t)}</p><div class="btns"><button class="ok" data-ok="${p.id}">Odobri</button><button data-no="${p.id}">Odbij</button></div></div></div>`).join(''):'<div class="empty">Ništa ne čeka. Agenti rade dalje.</div>';
   $('feed').innerHTML=D.feed.length?D.feed.map(f=>`<li><span class="dot" style="background:${ag(f.agent).c}">${ini(nm(f.agent))}</span><span><b>${esc(nm(f.agent))}</b> ${esc(f.text)}<time>${ago(f.t)}</time></span></li>`).join(''):'<li>Još nema aktivnosti.</li>';
   // flights for new events
   D.feed.slice().reverse().forEach(f=>{const key=f.kind+':'+(f.id||'')+':'+f.t;if(known.has(key))return;known.add(key);if(first)return;

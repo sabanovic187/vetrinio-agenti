@@ -152,3 +152,12 @@ def test_citljiv_prijedlog_seo_paket():
     t = actions.pretty_payload("shopify.update_product_seo", {"items": [
         {"product_id": f"gid://x/{i}", "seo_title": f"Naslov {i}", "seo_description": "<p>Opis</p>"} for i in range(7)]})
     assert "Proizvoda:</b> 7" in t and "Naslov 0" in t and "još 2" in t and "gid://" not in t
+
+
+def test_nepovezan_kanal_i_izmisljena_radnja_ne_idu_vlasniku(monkeypatch):
+    from agencija import actions
+    monkeypatch.delenv("KLAVIYO_MCP_TOKEN", raising=False)
+    r = actions.propose("store", "email", "email.change_flow", {}, "x")
+    assert r["status"] == "not_connected" and r["action_id"] is None
+    r = actions.propose("store", "email", "email.read_check", {}, "x")
+    assert r["status"] == "unknown_type"

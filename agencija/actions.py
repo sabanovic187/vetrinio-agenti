@@ -66,7 +66,18 @@ EXECUTORS = {
 
 def propose(brand: str, agent: str, action_type: str, payload: dict, reason: str, *, client=None) -> dict:
     brand_cfg = config.brand(brand)
-    limit = (config.policy().get("action_types", {}).get(action_type) or {}).get("max_per_day")
+    pol = config.policy()
+    spec = pol.get("action_types", {}).get(action_type)
+    if spec is None:     # izmišljen tip radnje: vrati agentu, ne gnjavi vlasnika
+        return {"action_id": None, "status": "unknown_type",
+                "note": f"Tip radnje '{action_type}' ne postoji. Dozvoljeni: {', '.join(sorted(pol.get('action_types', {})))}. "
+                        "Provjere i čitanje podataka nisu radnje: uradi ih sam alatima za čitanje ili sačuvaj bilješku."}
+    req = (pol.get("channels", {}).get(spec.get("channel", "")) or {}).get("requires")
+    if req and not config.env(req):
+        return {"action_id": None, "status": "not_connected",
+                "note": f"Kanal '{spec.get('channel')}' još nije povezan ({req} nije podešen). Ne predlaži ove radnje; "
+                        "pripremi nacrt (save_creative) da bude spreman kad vlasnik poveže kanal."}
+    limit = (spec or {}).get("max_per_day")
     if limit is not None:
         n = db.one("SELECT count(*) AS n FROM actions WHERE brand = %s AND action_type = %s AND created_at >= current_date "
                    "AND status <> 'blocked'", (brand, action_type))["n"]
