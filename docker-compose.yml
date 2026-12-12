@@ -32,6 +32,32 @@ services:
       - media:/media:ro
     expose: ["8000"]
 
+  # Kancelarija (agencija.vetrinio.com): jedini servis dostupan s interneta, preko Cloudflare tunela
+  ured:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://agencija:${POSTGRES_PASSWORD}@db:5432/agencija
+    command: ["uvicorn", "agencija.ured:app", "--host", "0.0.0.0", "--port", "8200", "--proxy-headers"]
+    depends_on:
+      db: { condition: service_healthy }
+    volumes:
+      - ./config:/app/config:ro
+      - ./prompts:/app/prompts:ro
+      - ./rules:/app/rules:ro
+      - media:/media:ro
+    expose: ["8200"]
+
+  # Cloudflare tunel: odlazna veza prema Cloudflareu, server ne otvara nijedan port
+  tunel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on: [ured]
+
   # Agenti sa skillovima (SEO, Vizuelni) u izolaciji: bez baze i bez ključeva za prodavnice i oglase
   skills:
     build:

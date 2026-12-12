@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="bs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vetrinio agencija</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="claude:search" content="An animated top-down office for an AI marketing agency, where each AI agent sits at a desk, types while working, walks to the coffee corner when idle and passes papers to colleagues. Click an agent to see its current task, recent work and cost. A wall board shows daily figures and a tray holds posts waiting for approval. Like a live mission-control or pixel office dashboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F6F3F1,#0f1622);--ink:light-dark(#1B2A41,#eef1f5);--mut:light-dark(#5d6878,#9aa6b8);--card:light-dark(#ffffff,#172235);--line:light-dark(#e6e0db,#26334a);--navy:#1B2A41;--coral:#FF6B4A;--floor:light-dark(#efe7df,#1a2638);--floor2:light-dark(#e7ddd2,#1d2a3e);--wall:light-dark(#1B2A41,#0a1019)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.05;margin:0}
+.band{padding-inline:max(4vw,16px);max-width:1320px;margin-inline:auto}
+button{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--navy);color:#fff}
+.top .band{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding-block:18px}
+.top h1{font-size:clamp(26px,3.4vw,40px)}
+.top h1 span{color:var(--coral)}
+.live{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:#cfd6e2}
+.live i{width:9px;height:9px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 4px #4ade8033;animation:pulse 2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 8px #4ade8000}}
+.clock{margin-left:auto;font:600 15px Inter;color:#cfd6e2}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:1px;background:#ffffff22;border-top:1px solid #ffffff22}
+.kpis div{background:var(--navy);padding:12px max(4vw,16px) 14px}
+.kpis b{display:block;font:700 26px "Inter Tight";color:#fff}
+.kpis small{color:#aeb8c8;font-size:13px}
+.kpis b.c{color:var(--coral)}
+.demo{font-size:13px;color:#aeb8c8;padding:6px max(4vw,16px) 10px;background:var(--navy)}
+</style>
+
+<style>
+.outb{background:none;border:1px solid #ffffff44;color:#cfd6e2;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:14px}
+#login{position:fixed;inset:0;background:var(--navy);display:none;place-items:center;z-index:9;padding:16px}
+#login.on{display:grid}
+#login form{background:var(--card);color:var(--ink);border-radius:18px;padding:28px;width:min(380px,100%)}
+#login h2{font-size:28px;margin-bottom:8px}#login p{color:var(--mut);margin:0 0 16px}
+#login input{width:100%;margin-top:12px;font:600 24px Inter;letter-spacing:6px;text-align:center;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+#login button{width:100%;min-height:46px;margin-top:12px;border-radius:12px;border:0;background:var(--coral);color:#fff;font-weight:600;cursor:pointer}
+#login button.sec{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+#lmsg{min-height:22px;color:var(--coral);font-size:14px;margin-top:10px}
+.paused{background:#FF6B4A;color:#fff;font-weight:600}
+.ap img{width:56px;height:70px;object-fit:cover;border-radius:8px;flex:none}
+</style>
+<div id="login"><form id="lform">
+ <h2>Kancelarija</h2>
+ <p>Ulaz je samo za vlasnika. Pošalji kod na svoj Telegram i upiši ga ovdje.</p>
+ <button type="button" class="sec" id="send">Pošalji kod na Telegram</button>
+ <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="Kod s Telegrama">
+ <button type="submit">Uđi</button>
+ <div id="lmsg" aria-live="polite"></div>
+</form></div>
+<header class="top">
+  <div class="band">
+    <h1>Vetrinio <span>agencija</span></h1>
+    <span class="live" id="live"><i></i>Uživo · 11 agenata</span><button id="out" class="outb">Odjava</button>
+    <span class="clock" id="clock"></span>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <div class="demo" id="demo">Učitavam stanje agencije…</div>
+</header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;padding-block:20px}
+@media(max-width:980px){.main{grid-template-columns:minmax(0,1fr)}}
+.office{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.office svg{display:block;width:100%;height:auto}
+.agent{cursor:pointer}
+.agent:focus{outline:none}
+.agent:focus-visible .ring,.agent.sel .ring{opacity:1}
+.ring{opacity:0;transition:opacity .2s}
+.mover{transition:transform 2.4s cubic-bezier(.45,.05,.35,1)}
+.hand{animation:type .35s steps(2) infinite}
+.hand.r{animation-delay:.17s}
+@keyframes type{50%{transform:translateY(-2.5px)}}
+.idle .hand{animation:none}
+.screen{transition:fill .4s}
+.bub{transition:opacity .3s}
+.steam{animation:steam 2.6s ease-in-out infinite;opacity:.0}
+@keyframes steam{30%{opacity:.7}100%{transform:translateY(-14px);opacity:0}}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;padding:10px 16px 14px;font-size:13px;color:var(--mut);border-top:1px solid var(--line)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:50%}
+</style>
+<main class="band main">
+<section class="office" aria-label="Kancelarija agencije">
+<svg id="map" viewBox="0 0 1000 640" role="img" aria-label="Pogled odozgo na kancelariju s 11 AI agenata">
+  <defs>
+    <pattern id="tiles" width="40" height="40" patternUnits="userSpaceOnUse">
+      <rect width="40" height="40" fill="var(--floor)"/><rect width="20" height="20" fill="var(--floor2)"/><rect x="20" y="20" width="20" height="20" fill="var(--floor2)"/>
+    </pattern>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9fd4ff" stop-opacity=".35"/><stop offset="1" stop-color="#9fd4ff" stop-opacity=".12"/></linearGradient>
+    <linearGradient id="win" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb199"/><stop offset="1" stop-color="#7a8fc0"/></linearGradient>
+  </defs>
+  <rect width="1000" height="640" fill="var(--wall)"/>
+  <rect x="16" y="16" width="968" height="608" rx="10" fill="url(#tiles)"/>
+  <!-- windows on top wall -->
+  <g id="windows"></g>
+  <!-- director glass office -->
+  <rect x="16" y="16" width="270" height="230" fill="url(#glass)"/>
+  <path d="M286 16V246H16" fill="none" stroke="#9fd4ff" stroke-width="5" stroke-opacity=".7"/>
+  <text x="30" y="236" font-size="14" font-weight="600" fill="var(--mut)">Direktorova kancelarija</text>
+  <!-- rug in open space -->
+  <rect x="330" y="150" width="610" height="390" rx="26" fill="#FF6B4A" opacity=".08"/>
+  <!-- kitchen -->
+  <rect x="16" y="420" width="250" height="204" fill="#1B2A41" opacity=".07"/>
+  <text x="30" y="612" font-size="14" font-weight="600" fill="var(--mut)">Kuhinja</text>
+  <g id="kitchen"></g>
+  <!-- entrance / kontrolor -->
+  <rect x="440" y="608" width="140" height="16" fill="var(--bg)"/>
+  <text x="486" y="607" font-size="13" font-weight="600" fill="var(--mut)">Ulaz</text>
+  <!-- wall board -->
+  <g transform="translate(700 30)">
+    <rect width="260" height="96" rx="8" fill="#1B2A41"/>
+    <rect x="6" y="6" width="248" height="84" rx="5" fill="#22344f"/>
+    <text x="18" y="30" font-size="13" fill="#aeb8c8">Danas</text>
+    <text id="wb1" x="18" y="66" font-size="28" font-weight="700" fill="#fff" font-family="Inter Tight"></text>
+    <text id="wb2" x="140" y="66" font-size="28" font-weight="700" fill="#FF6B4A" font-family="Inter Tight"></text>
+    <text x="18" y="84" font-size="12" fill="#aeb8c8">zadataka urađeno</text>
+    <text x="140" y="84" font-size="12" fill="#aeb8c8">čeka tebe</text>
+  </g>
+  <!-- approval tray near door -->
+  <g transform="translate(470 560)">
+    <rect width="80" height="34" rx="6" fill="#c9b8a6"/><rect x="5" y="5" width="70" height="24" rx="4" fill="#b29d88"/>
+    <g id="tray"></g>
+  </g>
+  <g id="plants"></g>
+  <g id="desks"></g>
+  <g id="papers"></g>
+  <g id="agents"></g>
+</svg>
+<div class="legend"><span><i style="background:#4ade80"></i>radi</span><span><i style="background:#FF6B4A"></i>čeka tvoje odobrenje</span><span><i style="background:#a3adbb"></i>pauza</span><span>Klikni na agenta za detalje</span></div>
+</section>
+
+<style>
+.side{display:flex;flex-direction:column;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+.card h2{font-size:22px;margin-bottom:4px}
+.who{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+.av{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;color:#fff;font:700 18px "Inter Tight";flex:none}
+.role{color:var(--mut);font-size:14px}
+.st{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--bg)}
+.st i{width:8px;height:8px;border-radius:50%}
+.now{background:var(--bg);border-radius:12px;padding:12px 14px;margin:12px 0;font-size:15px}
+.now small{display:block;color:var(--mut);font-size:13px}
+.bar{height:6px;border-radius:9px;background:var(--line);margin-top:8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--coral);transition:width .8s}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center;margin:10px 0}
+.stats b{display:block;font:700 20px "Inter Tight"}
+.stats small{color:var(--mut);font-size:13px}
+.hist{list-style:none;margin:8px 0 0;padding:0;font-size:14px}
+.hist li{padding:8px 0;border-top:1px solid var(--line);display:flex;gap:10px}
+.hist time{color:var(--mut);flex:none;width:44px}
+</style>
+<aside class="side">
+  <div class="card" id="detail" aria-live="polite"></div>
+</aside>
+</main>
+
+<style>
+.lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;padding-bottom:40px}
+@media(max-width:860px){.lower{grid-template-columns:minmax(0,1fr)}}
+.lower h2{font-size:24px;margin-bottom:12px}
+.ap{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}
+.thumb{width:56px;height:70px;border-radius:8px;flex:none;display:grid;place-items:center;color:#fff;font:700 13px Inter}
+.ap p{margin:2px 0 8px;color:var(--mut);font-size:14px}
+.ap b{font-size:15px}
+.btns{display:flex;gap:8px}
+.btns button{min-height:40px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:600;cursor:pointer}
+.btns button.ok{background:var(--coral);border-color:var(--coral);color:#fff}
+.btns button:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.empty{color:var(--mut);padding:14px 0;border-top:1px solid var(--line)}
+.feed{list-style:none;margin:0;padding:0;max-height:420px;overflow:auto}
+.feed li{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:15px;animation:in .4s}
+@keyframes in{from{opacity:0;transform:translateY(-6px)}}
+.feed .dot{width:28px;height:28px;border-radius:50%;flex:none;color:#fff;display:grid;place-items:center;font:700 12px "Inter Tight"}
+.feed time{color:var(--mut);font-size:13px;display:block}
+</style>
+<section class="band lower">
+  <div class="card">
+    <h2>Čeka tvoje odobrenje</h2>
+    <div id="approvals"></div>
+  </div>
+  <div class="card">
+    <h2>Šta se upravo desilo</h2>
+    <ul class="feed" id="feed"></ul>
+  </div>
+</section>
+
+<script>
+{
+
+const A=[
+ {id:'director',n:'Direktor',r:'Planira sedmicu i dijeli zadatke',c:'#1B2A41',x:150,y:120,hair:'#3b2a20'},
+ {id:'researcher',n:'Istraživač',r:'Trendovi, konkurencija, ideje za proizvode',c:'#3b82f6',x:400,y:200,hair:'#1f1a17'},
+ {id:'analyst',n:'Analitičar',r:'Prodaja, KPI i izvještaji',c:'#0ea5a4',x:560,y:200,hair:'#6b4b2e'},
+ {id:'copywriter',n:'Copywriter',r:'Tekstovi za objave, proizvode i mejlove',c:'#a855f7',x:720,y:200,hair:'#c8902e'},
+ {id:'visual',n:'Vizuelni kreator',r:'Slike proizvoda u scenama',c:'#FF6B4A',x:880,y:200,hair:'#2b1d16'},
+ {id:'social',n:'Social menadžer',r:'TikTok, Pinterest, Instagram',c:'#ec4899',x:400,y:400,hair:'#8a4b2a'},
+ {id:'seo',n:'SEO',r:'Google pretraga i AI pretraga',c:'#22c55e',x:560,y:400,hair:'#1f1a17'},
+ {id:'media_buyer',n:'Media buyer',r:'Plaćeni oglasi (pauza: budžet 0 €)',c:'#f59e0b',x:720,y:400,hair:'#4a3020'},
+ {id:'email',n:'Email',r:'Mejl kampanje i automatizacije',c:'#6366f1',x:880,y:400,hair:'#c8902e'},
+ {id:'shop_support',n:'Podrška',r:'Odgovara kupcima',c:'#14b8a6',x:120,y:330,hair:'#2b1d16'},
+ {id:'kontrolor',n:'Kontrolor',r:'Pregleda svaku radnju prije tebe',c:'#64748b',x:660,y:562,hair:'#9ca3af'}
+];
+const S={working:['#4ade80','radi'],waiting:['#FF6B4A','čeka odobrenje'],idle:['#a3adbb','pauza']};
+const KITCHEN=[{x:70,y:500},{x:120,y:540},{x:180,y:505},{x:215,y:560},{x:95,y:585}];
+
+let D=null,sel='director',known=new Set(),first=true,coffee=new Set();
+const st={};A.forEach((a,i)=>st[a.id]={s:'idle',kslot:i%KITCHEN.length});
+const TYPE={'social.publish_post':'Objava','shopify.update_seo':'SEO','shopify.create_discount':'Popust','shopify.update_product':'Proizvod'};
+const ns='http://www.w3.org/2000/svg';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ini=n=>n.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+const hhmm=d=>d.toLocaleTimeString('bs-BA',{hour:'2-digit',minute:'2-digit'});
+
+
+// windows
+$('windows').innerHTML=[330,470,610].map(x=>`<rect x="${x}" y="8" width="110" height="14" rx="3" fill="url(#win)"/>`).join('');
+// kitchen
+$('kitchen').innerHTML=`
+ <rect x="24" y="428" width="234" height="40" rx="6" fill="#c9b8a6"/><rect x="24" y="428" width="234" height="8" fill="#b29d88"/>
+ <rect x="44" y="436" width="34" height="28" rx="4" fill="#2b2f36"/><rect x="50" y="442" width="22" height="10" rx="2" fill="#FF6B4A"/>
+ <circle cx="61" cy="458" r="3" fill="#4ade80"/>
+ <path class="steam" d="M58 432q-4-6 0-12" stroke="#fff" stroke-width="2" fill="none"/>
+ <path class="steam" d="M66 432q4-6 0-12" stroke="#fff" stroke-width="2" fill="none" style="animation-delay:1.2s"/>
+ <rect x="100" y="440" width="44" height="20" rx="4" fill="#e8e2da"/>
+ <circle cx="150" cy="530" r="34" fill="#c9b8a6"/><circle cx="150" cy="530" r="28" fill="#d8c9b8"/>
+ <circle cx="140" cy="524" r="5" fill="#fff"/><circle cx="160" cy="536" r="5" fill="#fff"/>`;
+// plants
+$('plants').innerHTML=[[300,40],[300,590],[960,580],[960,250]].map(([x,y])=>`<g transform="translate(${x} ${y})"><circle r="15" fill="#8a6a4f"/><circle r="12" fill="#22c55e"/><circle cx="-5" cy="-4" r="6" fill="#4ade80"/><circle cx="6" cy="3" r="5" fill="#16a34a"/></g>`).join('');
+
+// desks
+function desk(a){
+  const w=a.id==='director'?150:118,h=56,x=a.x-w/2,y=a.y-h-10;
+  return `<g>
+   <rect x="${x+4}" y="${y+6}" width="${w}" height="${h}" rx="8" fill="#000" opacity=".08"/>
+   <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="${a.id==='director'?'#8a6a4f':'#ffffff'}" stroke="${a.id==='director'?'#6f523b':'#d8cfc6'}"/>
+   <rect x="${a.x-30}" y="${y+6}" width="60" height="34" rx="4" fill="#2b2f36"/>
+   <rect class="screen" id="scr-${a.id}" x="${a.x-26}" y="${y+10}" width="52" height="24" rx="2" fill="#24344d"/>
+   <rect x="${a.x-6}" y="${y+40}" width="12" height="6" fill="#2b2f36"/>
+   <rect x="${a.x-24}" y="${y+46}" width="48" height="7" rx="2" fill="#d8d3cc"/>
+   <rect x="${x+8}" y="${y+10}" width="16" height="20" rx="2" fill="${a.c}" opacity=".85"/>
+   <circle cx="${x+w-16}" cy="${y+18}" r="6" fill="#fff" stroke="#c9b8a6"/>
+   <text x="${a.x}" y="${a.y+44}" text-anchor="middle" font-size="13" font-weight="600" fill="var(--ink)">${esc(a.n)}</text>
+  </g>`;
+}
+$('desks').innerHTML=A.map(desk).join('');
+
+// agents
+function person(a){
+  return `<g class="agent" id="ag-${a.id}" tabindex="0" role="button" aria-label="${esc(a.n)}">
+   <g id="mv-${a.id}">
+    <circle class="ring" r="30" fill="none" stroke="${a.c}" stroke-width="3" stroke-dasharray="6 5"/>
+    <ellipse cx="3" cy="22" rx="20" ry="6" fill="#000" opacity=".12"/>
+    <rect x="-18" y="-2" width="36" height="24" rx="12" fill="${a.c}"/>
+    <rect x="-18" y="-2" width="36" height="8" rx="4" fill="#fff" opacity=".15"/>
+    <g class="hands"><circle class="hand" cx="-13" cy="-6" r="5" fill="#f2c7a5"/><circle class="hand r" cx="13" cy="-6" r="5" fill="#f2c7a5"/></g>
+    <circle cy="-14" r="13" fill="#f2c7a5"/>
+    <path d="M-13 -14a13 13 0 0 1 26 0q-6 -6 -13 -5q-7 -1 -13 5z" fill="${a.hair}"/>
+    <circle id="dot-${a.id}" cx="13" cy="-26" r="5" stroke="var(--floor)" stroke-width="2"/>
+    <g class="bub" id="bub-${a.id}" opacity="0"></g>
+   </g>
+  </g>`;
+}
+$('agents').innerHTML=A.map(person).join('');
+
+function seat(a){return {x:a.x,y:a.y-2}}
+function place(a){
+  const s=st[a.id],mv=$('mv-'+a.id);
+  const p=s.s==='idle'&&coffee.has(a.id)?KITCHEN[s.kslot]:seat(a);
+  mv.style.transform=`translate(${p.x}px,${p.y}px)`;
+  const g=$('ag-'+a.id);g.classList.toggle('idle',s.s!=='working');
+  $('dot-'+a.id).setAttribute('fill',S[s.s][0]);
+  $('scr-'+a.id).setAttribute('fill',s.s==='working'?a.c:'#24344d');
+  bubble(a);
+}
+function bubble(a){
+  const s=st[a.id],b=$('bub-'+a.id);
+  const g=D&&D.agents[a.id];let txt=s.s==='working'?(g&&g.now||'Radim…'):s.s==='waiting'?'Čekam tvoje odobrenje':'Pauza';
+  if(txt.length>30)txt=txt.slice(0,29)+'…';
+  const w=Math.max(70,txt.length*6.4+16),flip=a.x>800?-w+20:-20;
+  b.innerHTML=`<rect x="${flip}" y="-70" width="${w}" height="26" rx="8" fill="var(--card)" stroke="${s.s==='waiting'?'#FF6B4A':'var(--line)'}"/><path d="M-4 -45l6 8l4-8z" fill="var(--card)"/><text x="${flip+8}" y="-52" font-size="12" fill="var(--ink)">${esc(txt)}</text>`;
+}
+A.forEach(place);
+requestAnimationFrame(()=>requestAnimationFrame(()=>A.forEach(a=>$('mv-'+a.id).classList.add('mover'))));
+
+
+function cycleBubbles(){
+  A.forEach(a=>$('bub-'+a.id).setAttribute('opacity',st[a.id].s!=='idle'||a.id===sel?'1':'0'));
+}
+// papers flying
+function fly(from,to,color){
+  const a=A.find(x=>x.id===from),b=A.find(x=>x.id===to);
+  const g=document.createElementNS(ns,'g');
+  g.innerHTML=`<rect x="-8" y="-10" width="16" height="20" rx="2" fill="#fff" stroke="${color}" stroke-width="2"/><path d="M-4 -4h8M-4 1h8M-4 6h5" stroke="#c0c6cf" stroke-width="1.5"/>`;
+  $('papers').appendChild(g);
+  const p0={x:a.x,y:a.y-40},p1={x:b.x,y:b.y-40},mid={x:(p0.x+p1.x)/2,y:Math.min(p0.y,p1.y)-90};
+  const t0=performance.now(),dur=1600;
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches){g.remove();return}
+  function step(t){
+    const k=Math.min(1,(t-t0)/dur),u=1-k;
+    const x=u*u*p0.x+2*u*k*mid.x+k*k*p1.x,y=u*u*p0.y+2*u*k*mid.y+k*k*p1.y;
+    g.setAttribute('transform',`translate(${x} ${y}) rotate(${k*360})`);
+    if(k<1)requestAnimationFrame(step);else g.remove();
+  }
+  requestAnimationFrame(step);
+}
+
+
+const ago=iso=>{const m=Math.round((Date.now()-new Date(iso))/60000);return m<1?'upravo':m<60?m+' min':m<1440?Math.round(m/60)+' h':Math.round(m/1440)+' d'};
+const nm=id=>(A.find(a=>a.id===id)||{n:id}).n;
+const ag=id=>A.find(a=>a.id===id)||A.find(a=>a.id==='director');
+const tok=n=>n>=1e6?(n/1e6).toFixed(1).replace('.',',')+' M':n>=1e3?Math.round(n/1e3)+' k':String(n);
+
+function render(){
+  const a=D.agents;
+  A.forEach(x=>{st[x.id].s=a[x.id]?a[x.id].status:'idle';place(x)});
+  cycleBubbles();
+  const k=D.kpi,work=A.filter(x=>st[x.id].s==='working').length;
+  $('kpis').innerHTML=[[work+' / 11','agenata radi'],[k.done_today,'urađeno danas'],[k.pending,'čeka tvoje odobrenje','c'],[k.revenue_today.toFixed(2).replace('.',',')+' €','prodaja danas'],[tok(k.tokens_today),'AI tokena danas']].map(([v,l,c])=>`<div><b class="${c||''}">${esc(v)}</b><small>${l}</small></div>`).join('');
+  $('wb1').textContent=k.done_today;$('wb2').textContent=k.pending;
+  const dm=$('demo');dm.className='demo'+(D.paused?' paused':'');dm.textContent=D.paused?'Agencija je pauzirana (/nastavi na Telegramu je pokreće ponovo).':'Uživo sa servera · osvježava se svakih 5 sekundi';
+  $('tray').innerHTML=D.approvals.slice(0,4).map((p,i)=>`<rect x="${10+i*14}" y="${8-i*2}" width="20" height="18" rx="2" fill="#fff" stroke="${ag(p.agent).c}" stroke-width="2"/>`).join('');
+  $('approvals').innerHTML=D.approvals.length?D.approvals.map(p=>`<div class="ap">${p.image?`<img src="${esc(p.image+(p.image.includes('?')?'&':'?')+'width=200')}" alt="">`:`<div class="thumb" style="background:${ag(p.agent).c}">${esc((TYPE[p.type]||'Radnja').slice(0,4))}</div>`}<div><b>#${p.id} ${esc(p.title)}</b><p>${esc(p.reason)} · ${esc(nm(p.agent))}${p.platforms&&p.platforms.length?' · '+esc(p.platforms.join(', ')):''} · ${ago(p.t)}</p><div class="btns"><button class="ok" data-ok="${p.id}">Odobri</button><button data-no="${p.id}">Odbij</button></div></div></div>`).join(''):'<div class="empty">Ništa ne čeka. Agenti rade dalje.</div>';
+  $('feed').innerHTML=D.feed.length?D.feed.map(f=>`<li><span class="dot" style="background:${ag(f.agent).c}">${ini(nm(f.agent))}</span><span><b>${esc(nm(f.agent))}</b> ${esc(f.text)}<time>${ago(f.t)}</time></span></li>`).join(''):'<li>Još nema aktivnosti.</li>';
+  // flights for new events
+  D.feed.slice().reverse().forEach(f=>{const key=f.kind+':'+(f.id||'')+':'+f.t;if(known.has(key))return;known.add(key);if(first)return;
+    if(f.kind==='task'&&f.from&&f.from!==f.agent)fly(ag(f.from).id,f.agent,ag(f.from).c);
+    else if(f.kind==='proposed')fly(f.agent,'kontrolor',ag(f.agent).c);
+    else if(f.kind==='decided')fly('kontrolor',f.agent,f.ok?'#4ade80':'#FF6B4A');
+    else if(f.kind==='run'&&f.agent!=='director')fly(f.agent,'director',ag(f.agent).c);});
+  first=false;
+  detail(sel);
+}
+function detail(id){
+  sel=id;const a=ag(id),g=D&&D.agents[id];if(!g)return;
+  document.querySelectorAll('.agent').forEach(x=>x.classList.toggle('sel',x.id==='ag-'+id));
+  const now=g.status==='working'?g.now:g.status==='waiting'?`Čeka da odobriš ${g.pending} ${g.pending===1?'prijedlog':'prijedloga'}`:(g.open_tasks?`Na redu: ${g.open_tasks} ${g.open_tasks===1?'zadatak':'zadataka'}`:'Nema posla u redu');
+  $('detail').innerHTML=`<div class="who"><span class="av" style="background:${a.c}">${ini(a.n)}</span><div><h2>${esc(a.n)}</h2><div class="role">${esc(a.r)}</div></div></div>
+   <span class="st"><i style="background:${S[g.status][0]}"></i>${S[g.status][1]}${g.since?' · '+ago(g.since):''}</span>
+   <div class="now"><small>Trenutno</small>${esc(now||'')}</div>
+   <div class="stats"><div><b>${g.done_today}</b><small>urađeno danas</small></div><div><b>${tok(g.tokens_today)}</b><small>AI tokena</small></div><div><b>${g.pending}</b><small>čeka tebe</small></div></div>
+   <h3 style="font-size:16px;margin-top:6px">Zadnji poslovi</h3>
+   <ul class="hist">${g.history.length?g.history.map(h=>`<li><time>${ago(h.t)}</time><span>${esc(h.text)}</span></li>`).join(''):'<li><span style="color:var(--mut)">Još ništa</span></li>'}</ul>`;
+  cycleBubbles();
+}
+A.forEach(a=>{const g=$('ag-'+a.id);g.addEventListener('click',()=>detail(a.id));g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();detail(a.id)}})});
+
+async function api(path,body){
+  const r=await fetch(path,{method:body?'POST':'GET',credentials:'same-origin',headers:body?{'content-type':'application/json','x-ured':'1'}:{},body:body?JSON.stringify(body):undefined});
+  if(r.status===401){showLogin();throw new Error('401')}
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||'Greška');return j;
+}
+function showLogin(){$('login').classList.add('on');setTimeout(()=>$('code').focus(),50)}
+$('send').addEventListener('click',async()=>{$('lmsg').textContent='Šaljem…';try{const j=await api('/api/kod',{});$('lmsg').textContent=j.note||'Kod je poslan na Telegram.'}catch(e){$('lmsg').textContent=e.message}});
+$('lform').addEventListener('submit',async e=>{e.preventDefault();try{await api('/api/prijava',{code:$('code').value});$('login').classList.remove('on');$('code').value='';load()}catch(err){$('lmsg').textContent=err.message==='401'?'Pogrešan ili istekao kod.':err.message}});
+$('out').addEventListener('click',async()=>{await api('/api/odjava',{}).catch(()=>{});showLogin()});
+$('approvals').addEventListener('click',async e=>{
+  const ok=e.target.dataset.ok,no=e.target.dataset.no,id=+(ok||no);if(!id)return;
+  e.target.disabled=true;e.target.textContent='…';
+  try{const r=await api('/api/odluka',{id,ok:!!ok});if(r.note)$('demo').textContent=r.note;if(r.error)$('demo').textContent='Greška: '+r.error}catch(err){if(err.message!=='401')$('demo').textContent=err.message}
+  load();
+});
+function shuffleCoffee(){
+  const idle=A.filter(a=>st[a.id].s==='idle').map(a=>a.id).sort(()=>Math.random()-.5);
+  coffee=new Set(idle.slice(0,2));coffee.forEach((id,i)=>st[id].kslot=(i*2+Math.floor(Math.random()*2))%KITCHEN.length);
+  A.forEach(place);cycleBubbles();
+}
+setInterval(shuffleCoffee,25000);
+async function load(){try{D=await api('/api/stanje');render()}catch(e){if(e.message!=='401')$('demo').textContent='Server se ne javlja, pokušavam ponovo…'}}
+function clock(){$('clock').textContent=new Date().toLocaleString('bs-BA',{weekday:'long',hour:'2-digit',minute:'2-digit'})}
+clock();load();setInterval(()=>{if(!document.hidden&&!$('login').classList.contains('on'))load()},5000);setInterval(clock,20000);
+}
+</script>
+</body>
+</html>

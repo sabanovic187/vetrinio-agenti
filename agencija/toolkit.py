@@ -186,7 +186,39 @@ def record_run(r: dict) -> None:
                 r.get("tool_calls", 0), r["status"], r.get("summary"), r.get("error")))
 
 
+def _mark_live(agent: str, job: str | None, task: str | None) -> None:
+    """Ko trenutno radi i na čemu (za Kancelariju). Nikad ne smije srušiti agenta."""
+    try:
+        db.execute("CREATE TABLE IF NOT EXISTS agent_live (agent TEXT PRIMARY KEY, job TEXT, task TEXT, "
+                   "started_at TIMESTAMPTZ NOT NULL DEFAULT now())")
+        if task is None:
+            db.execute("DELETE FROM agent_live WHERE agent = %s", (agent,))
+        else:
+            db.execute("INSERT INTO agent_live (agent, job, task, started_at) VALUES (%s, %s, %s, now()) "
+                       "ON CONFLICT (agent) DO UPDATE SET job = EXCLUDED.job, task = EXCLUDED.task, started_at = now()",
+                       (agent, job, task[:300]))
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _tracked(agent_obj, agent: str, job: str | None):
+    run = agent_obj.run
+
+    def wrapped(task: str, *a, **kw):
+        _mark_live(agent, job, task.strip().split("\n")[0])
+        try:
+            return run(task, *a, **kw)
+        finally:
+            _mark_live(agent, job, None)
+    agent_obj.run = wrapped
+    return agent_obj
+
+
 def build_agent(agent: str, brand: str | None, *, job: str | None = None, client=None):
+    return _tracked(_build_agent(agent, brand, job=job, client=client), agent, job)
+
+
+def _build_agent(agent: str, brand: str | None, *, job: str | None = None, client=None):
     """Agent sa skillovima radi u izolovanom kontejneru; ostali rade ovdje."""
     if agent in config.settings().get("skill_agents", {}) and config.env("SKILL_RUNNER_URL"):
         from .remote_agent import RemoteSkillAgent
