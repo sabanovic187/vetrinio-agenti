@@ -142,8 +142,13 @@ def _short(text: str | None, n: int = 90) -> str:
     return t if len(t) <= n else t[: n - 1] + "…"
 
 
+def _pl(a: dict) -> dict:
+    p = a.get("payload")
+    return p if isinstance(p, dict) else {}
+
+
 def _action_title(a: dict) -> str:
-    p = a.get("payload") or {}
+    p = _pl(a)
     for k in ("title", "text", "subject", "name"):
         if p.get(k):
             return _short(str(p[k]), 70)
@@ -151,7 +156,7 @@ def _action_title(a: dict) -> str:
 
 
 def _action_image(a: dict) -> str | None:
-    p = a.get("payload") or {}
+    p = _pl(a)
     for ref in p.get("images") or []:
         if isinstance(ref, str) and ref.startswith("https://"):
             return ref
@@ -229,8 +234,8 @@ def state() -> dict:
         "agents": agents,
         "approvals": [{"id": p["id"], "agent": p["agent"], "type": p["action_type"], "title": _action_title(p),
                        "reason": _short(p["reason"], 160), "image": _action_image(p),
-                       "platforms": (p["payload"] or {}).get("platforms") or ([(p["payload"] or {}).get("platform")]
-                                                                               if (p["payload"] or {}).get("platform") else []),
+                       "platforms": [str(x) for x in (_pl(p).get("platforms") or ([_pl(p)["platform"]] if _pl(p).get("platform") else []))
+                                     if x],
                        "t": p["created_at"].isoformat()} for p in pending],
         "feed": [{"agent": e["agent"], "from": e.get("from"), "text": e["text"], "t": e["t"].isoformat(),
                   "kind": e["kind"], "id": e.get("id"), "ok": e.get("ok")} for e in events],
@@ -245,7 +250,12 @@ def state() -> dict:
 @app.get("/api/stanje")
 def get_state(ured: str | None = Cookie(default=None)) -> dict:
     _need(ured)
-    return state()
+    try:
+        return state()
+    except Exception as e:  # noqa: BLE001
+        import logging
+        logging.getLogger("ured").exception("stanje")
+        raise HTTPException(500, f"Greška pri čitanju stanja: {type(e).__name__}: {str(e)[:200]}") from e
 
 
 class Decision(BaseModel):

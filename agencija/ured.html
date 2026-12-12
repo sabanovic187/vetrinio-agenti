@@ -380,7 +380,7 @@ function shuffleCoffee(){
   A.forEach(place);cycleBubbles();
 }
 setInterval(shuffleCoffee,25000);
-async function load(){try{D=await api('/api/stanje');render()}catch(e){if(e.message!=='401')$('demo').textContent='Server se ne javlja, pokušavam ponovo…'}}
+async function load(){try{D=await api('/api/stanje')}catch(e){if(e.message!=='401')$('demo').textContent=(e.message&&e.message!=='Failed to fetch'&&e.message!=='Load failed'?e.message:'Nema veze sa serverom')+' · pokušavam ponovo…';return}try{render()}catch(e){$('demo').textContent='Greška u prikazu: '+e.message}}
 function clock(){$('clock').textContent=new Date().toLocaleString('bs-BA',{weekday:'long',hour:'2-digit',minute:'2-digit'})}
 clock();load();setInterval(()=>{if(!document.hidden&&!$('login').classList.contains('on'))load()},5000);setInterval(clock,20000);
 }
