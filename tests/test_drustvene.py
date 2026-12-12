@@ -138,3 +138,10 @@ def test_pinterest_link_samo_na_prodavnicu(tokens):
     c = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"items": []})))
     with pytest.raises(social.SocialError, match="prodavnicu"):
         social.publish_pinterest("store", {"text": "x", "images": [CDN], "link": "https://evil.example.com"}, client=c)
+
+
+def test_zbirna_poruka_mnozina():
+    from agencija import jobs
+    assert jobs._plural(1, ("objava", "objave", "objava")) == "1 objava"
+    assert jobs._plural(3, ("objava", "objave", "objava")) == "3 objave"
+    assert jobs._plural(12, ("objava", "objave", "objava")) == "12 objava"

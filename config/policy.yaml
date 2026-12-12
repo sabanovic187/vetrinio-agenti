@@ -8,6 +8,9 @@
 #   5. Kontrolor kaže review -> tvoje odobrenje
 #   6. inače                 -> agent izvršava sam
 #
+# max_per_day: koliko prijedloga te vrste agenti smiju poslati dnevno (da ne zatrpaju vlasnika).
+# Prijedlozi stižu tiho; zbirna obavijest dolazi u 10:00 i 17:00. Odmah zvoni samo risk: high.
+#
 # Autonomiju kanala uključuješ kad kanal pokaže stabilne rezultate (Faza 5).
 
 channels:
@@ -21,9 +24,9 @@ channels:
 
 action_types:
   # Shopify
-  shopify.update_product_seo:   { channel: seo,  risk: low }
-  shopify.update_product_copy:  { channel: seo,  risk: low }
-  shopify.create_discount:      { channel: shop, risk: medium }
+  shopify.update_product_seo:   { channel: seo,  risk: low, max_per_day: 2 }    # paket do 50 proizvoda u jednom prijedlogu
+  shopify.update_product_copy:  { channel: seo,  risk: low, max_per_day: 1 }
+  shopify.create_discount:      { channel: shop, risk: medium, max_per_day: 1 }
   shopify.change_price:         { channel: shop, risk: high }
   shopify.delete_product:       { forbidden: true }
   shopify.refund:               { forbidden: true }      # povrati novca: samo ti
@@ -41,7 +44,7 @@ action_types:
   email.change_flow:            { channel: email, risk: high }
 
   # Društvene mreže
-  social.publish_post:          { channel: social, risk: low }
+  social.publish_post:          { channel: social, risk: low, max_per_day: 4 }
   social.reply_comment:         { channel: social, risk: low }
 
   # Podrška

@@ -368,6 +368,98 @@
      "timeout": 30000
     }
    }
+  },
+  {
+   "id": "t8",
+   "name": "Zbir odobrenja 10:00 (raspored)",
+   "type": "n8n-nodes-base.scheduleTrigger",
+   "typeVersion": 1.2,
+   "position": [
+    200,
+    1480
+   ],
+   "parameters": {
+    "rule": {
+     "interval": [
+      {
+       "field": "cronExpression",
+       "expression": "0 10 * * *"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "h8",
+   "name": "Zbir odobrenja 10:00 (poziv)",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    480,
+    1480
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "http://agents:8000/jobs/approvals_digest",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "x-agencija-token",
+       "value": "={{ $env.AGENCIJA_API_TOKEN }}"
+      }
+     ]
+    },
+    "options": {
+     "timeout": 30000
+    }
+   }
+  },
+  {
+   "id": "t9",
+   "name": "Zbir odobrenja 17:00 (raspored)",
+   "type": "n8n-nodes-base.scheduleTrigger",
+   "typeVersion": 1.2,
+   "position": [
+    200,
+    1640
+   ],
+   "parameters": {
+    "rule": {
+     "interval": [
+      {
+       "field": "cronExpression",
+       "expression": "0 17 * * *"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "h9",
+   "name": "Zbir odobrenja 17:00 (poziv)",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    480,
+    1640
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "http://agents:8000/jobs/approvals_digest",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "x-agencija-token",
+       "value": "={{ $env.AGENCIJA_API_TOKEN }}"
+      }
+     ]
+    },
+    "options": {
+     "timeout": 30000
+    }
+   }
   }
  ],
  "connections": {
@@ -453,6 +545,28 @@
     [
      {
       "node": "Zakazane objave (poziv)",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Zbir odobrenja 10:00 (raspored)": {
+   "main": [
+    [
+     {
+      "node": "Zbir odobrenja 10:00 (poziv)",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Zbir odobrenja 17:00 (raspored)": {
+   "main": [
+    [
+     {
+      "node": "Zbir odobrenja 17:00 (poziv)",
       "type": "main",
       "index": 0
      }

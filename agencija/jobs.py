@@ -151,7 +151,33 @@ def social_due() -> dict:
     return {"published": actions.publish_due()}
 
 
+LABELS = {"social.publish_post": ("objava", "objave", "objava"), "shopify.update_product_seo": ("SEO paket", "SEO paketa", "SEO paketa"),
+          "shopify.update_product_copy": ("opis proizvoda", "opisa proizvoda", "opisa proizvoda"),
+          "shopify.create_discount": ("popust", "popusta", "popusta")}
+
+
+def _plural(n: int, forms: tuple[str, str, str]) -> str:
+    if n % 10 == 1 and n % 100 != 11:
+        return f"{n} {forms[0]}"
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return f"{n} {forms[1]}"
+    return f"{n} {forms[2]}"
+
+
+def approvals_digest() -> dict:
+    """10:00 i 17:00: jedna obavijest sa zbirom prijedloga koji čekaju (pojedinačne poruke stižu tiho)."""
+    rows = db.query("SELECT action_type, count(*) AS n FROM actions WHERE status = 'awaiting_approval' GROUP BY 1 ORDER BY 2 DESC")
+    total = sum(r["n"] for r in rows)
+    if not total:
+        return {"pending": 0}
+    parts = [_plural(r["n"], LABELS.get(r["action_type"], ("radnja", "radnje", "radnji"))) for r in rows]
+    telegram.send(f"📥 Čeka tvoje odobrenje: <b>{total}</b>\n" + ", ".join(parts) +
+                  "\n\nPregledaj u Kancelariji: https://agencija.vetrinio.com\nili ovdje: /cekanje")
+    return {"pending": total}
+
+
 JOBS = {
+    "approvals_digest": approvals_digest,
     "social_due": social_due,
     "seo_audit": seo_audit,
     "daily_report": daily_report,

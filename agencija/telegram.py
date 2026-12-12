@@ -17,22 +17,23 @@ def _api(method: str, payload: dict) -> dict:
     return r.json()["result"]
 
 
-def send(text: str, buttons: list[list[tuple[str, str]]] | None = None) -> int | None:
-    """Šalje poruku; buttons = [[(natpis, callback_data), ...], ...]. Vraća message_id."""
+def send(text: str, buttons: list[list[tuple[str, str]]] | None = None, *, silent: bool = False) -> int | None:
+    """Šalje poruku; buttons = [[(natpis, callback_data), ...], ...]. silent = bez zvuka/obavijesti. Vraća message_id."""
     chat = config.env("TELEGRAM_OWNER_CHAT_ID")
     if not chat:
         return None
     parts = _split(text)
     msg_id = None
     for i, part in enumerate(parts):
-        payload: dict = {"chat_id": chat, "text": part, "parse_mode": "HTML", "disable_web_page_preview": True}
+        payload: dict = {"chat_id": chat, "text": part, "parse_mode": "HTML", "disable_web_page_preview": True,
+                         "disable_notification": silent}
         if buttons and i == len(parts) - 1:
             payload["reply_markup"] = {"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in row] for row in buttons]}
         msg_id = _api("sendMessage", payload).get("message_id")
     return msg_id
 
 
-def send_photos(refs: list[str], caption: str = "") -> None:
+def send_photos(refs: list[str], caption: str = "", *, silent: bool = True) -> None:
     """Šalje 1-10 slika (URL ili lokalna putanja u media folderu) kao album, s opisom na prvoj."""
     token, chat = config.env("TELEGRAM_BOT_TOKEN"), config.env("TELEGRAM_OWNER_CHAT_ID")
     if not (token and chat and refs):
@@ -51,7 +52,7 @@ def send_photos(refs: list[str], caption: str = "") -> None:
         media.append(item)
     import json
     r = httpx.post(f"https://api.telegram.org/bot{token}/sendMediaGroup", timeout=60,
-                   data={"chat_id": chat, "media": json.dumps(media)}, files=files or None)
+                   data={"chat_id": chat, "media": json.dumps(media), "disable_notification": str(silent).lower()}, files=files or None)
     r.raise_for_status()
 
 

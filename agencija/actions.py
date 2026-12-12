@@ -15,6 +15,16 @@ from .tools import mcp_remote, shopify, social
 # --- Izvršioci po tipu radnje ------------------------------------------------
 
 def _exec_update_product(brand: str, p: dict) -> dict:
+    if p.get("items"):          # paket: više proizvoda u jednom odobrenju
+        done, errors = [], []
+        for it in p["items"][:50]:
+            try:
+                done.append(_exec_update_product(brand, it))
+            except Exception as e:  # noqa: BLE001
+                errors.append(f"{it.get('product_id')}: {e}")
+        if not done:
+            raise RuntimeError("; ".join(errors)[:1000])
+        return {"updated": len(done), "errors": errors}
     return shopify.update_product(brand, p["product_id"], seo_title=p.get("seo_title"),
                                   seo_description=p.get("seo_description"),
                                   description_html=p.get("description_html"), tags=p.get("tags"))
@@ -56,6 +66,14 @@ EXECUTORS = {
 
 def propose(brand: str, agent: str, action_type: str, payload: dict, reason: str, *, client=None) -> dict:
     brand_cfg = config.brand(brand)
+    limit = (config.policy().get("action_types", {}).get(action_type) or {}).get("max_per_day")
+    if limit is not None:
+        n = db.one("SELECT count(*) AS n FROM actions WHERE brand = %s AND action_type = %s AND created_at >= current_date "
+                   "AND status <> 'blocked'", (brand, action_type))["n"]
+        if n >= limit:
+            return {"action_id": None, "status": "limit",
+                    "note": f"Dnevni limit za '{action_type}' ({limit}) je dostignut. Ne predlaži više danas; "
+                            "spoji ideje u jedan bolji prijedlog sutra."}
     rev = kontrolor.review(action_type, payload, brand_cfg, brand_book=config.brand_book(brand),
                            rules_text=config.rules(), client=client, model=config.settings()["models"]["routine"],
                            categories=config.settings().get("categories"), rotation=config.settings().get("rotation"))
@@ -94,7 +112,10 @@ def _ask_owner(action_id, brand, agent, action_type, payload, reason, rev, polic
     if action_type == "social.publish_post":
         _preview_images(brand, payload)
     try:
-        msg_id = telegram.send("\n".join(lines), [[("✅ Da", f"ok:{action_id}"), ("❌ Ne", f"ne:{action_id}")]])
+        # Tiho: vlasnik dobija zbirnu obavijest u 10:00 i 17:00 (jobs.approvals_digest); hitno zvoni samo risk: high
+        urgent = (config.policy().get("action_types", {}).get(action_type) or {}).get("risk") == "high"
+        msg_id = telegram.send("\n".join(lines), [[("✅ Da", f"ok:{action_id}"), ("❌ Ne", f"ne:{action_id}")]],
+                               silent=not urgent)
         if msg_id:
             db.execute("UPDATE actions SET telegram_msg_id = %s WHERE id = %s", (msg_id, action_id))
     except Exception:  # noqa: BLE001  Telegram nedostupan: radnja ostaje na čekanju, vidi se u /status
@@ -105,10 +126,10 @@ def _preview_images(brand: str, payload: dict) -> None:
     """Prije pitanja za odobrenje pošalji vlasniku slike objave, da vidi šta tačno ide van."""
     try:
         refs = social.resolve_images(brand, payload)
-        telegram.send_photos(refs, caption=social.caption(payload, 1000))
+        telegram.send_photos(refs, caption=social.caption(payload, 1000), silent=True)
     except Exception as ex:  # noqa: BLE001
         try:
-            telegram.send(f"⚠️ Pregled slike nije uspio: {telegram.esc(ex)}")
+            telegram.send(f"⚠️ Pregled slike nije uspio: {telegram.esc(ex)}", silent=True)
         except Exception:  # noqa: BLE001
             pass
 
