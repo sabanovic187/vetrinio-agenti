@@ -100,12 +100,53 @@ def propose(brand: str, agent: str, action_type: str, payload: dict, reason: str
             "findings": [f.__dict__ for f in rev.findings]}
 
 
+ACTION_NAMES = {"social.publish_post": "Objava", "shopify.update_product_seo": "SEO naslov i opis",
+                "shopify.update_product_copy": "Opis proizvoda", "shopify.create_discount": "Popust",
+                "shopify.change_price": "Promjena cijene"}
+
+
+def _plain(html: str | None, n: int = 300) -> str:
+    import re
+    t = re.sub(r"<[^>]+>", " ", html or "")
+    t = " ".join(t.split())
+    return t if len(t) <= n else t[: n - 1] + "…"
+
+
+def pretty_payload(action_type: str, p: dict) -> str:
+    """Čitljiv sažetak prijedloga za Telegram (umjesto sirovog JSON-a)."""
+    e = telegram.esc
+    if action_type == "social.publish_post":
+        out = [f"<b>Gdje:</b> {e(', '.join(p.get('platforms') or [p.get('platform') or '?']))}"]
+        if p.get("title"):
+            out.append(f"<b>Naslov:</b> {e(p['title'])}")
+        out.append(e(_plain(p.get("text"), 600)))
+        if p.get("hashtags"):
+            out.append(e(" ".join(h if h.startswith("#") else "#" + h for h in p["hashtags"])))
+        if p.get("scheduled_at"):
+            out.append(f"<b>Zakazano:</b> {e(p['scheduled_at'])}")
+        return "\n".join(out)
+    if action_type in ("shopify.update_product_seo", "shopify.update_product_copy"):
+        items = p.get("items") or [p]
+        out = [f"<b>Proizvoda:</b> {len(items)}"] if len(items) > 1 else []
+        for it in items[:5]:
+            if action_type.endswith("_seo"):
+                out.append(f"• <b>{e(it.get('seo_title') or '?')}</b>\n  {e(_plain(it.get('seo_description'), 160))}")
+            else:
+                out.append(f"• {e(_plain(it.get('description_html'), 300))}")
+        if len(items) > 5:
+            out.append(f"… i još {len(items) - 5} (sve u Kancelariji)")
+        return "\n".join(out)
+    if action_type == "shopify.create_discount":
+        return (f"<b>{e(p.get('title', ''))}</b>\nKod: {e(p.get('code', ''))} · {e(p.get('percent', ''))} %\n"
+                f"Od {e(p.get('starts_at', ''))} do {e(p.get('ends_at') or 'bez kraja')}")
+    return f"<pre>{e(json.dumps(p, ensure_ascii=False, indent=1)[:1500])}</pre>"
+
+
 def _ask_owner(action_id, brand, agent, action_type, payload, reason, rev, policy_reason) -> None:
     e = telegram.esc
-    lines = [f"<b>Odobrenje #{action_id}</b> · {e(brand)} · {e(agent)}",
-             f"<b>Radnja:</b> {e(action_type)}",
+    lines = [f"<b>#{action_id} · {e(ACTION_NAMES.get(action_type, action_type))}</b> · od: {e(agent)}",
              f"<b>Zašto:</b> {e(reason)}",
-             f"<pre>{e(json.dumps(payload, ensure_ascii=False, indent=1)[:1800])}</pre>"]
+             pretty_payload(action_type, payload)]
     if rev.findings:
         lines.append("<b>Kontrolor:</b> " + e("; ".join(f.message for f in rev.findings)))
     lines.append(f"<i>{e(policy_reason)}</i>")

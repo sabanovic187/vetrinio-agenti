@@ -205,7 +205,7 @@ def check_rules(action_type: str, payload: dict, brand_cfg: dict, categories: di
 AI_REVIEW_INSTRUCTIONS = """Ti si Kontrolor AI marketinške agencije. Pregledaj predloženu radnju prije objave.
 Provjeri: (1) da li je u skladu s brend knjigom, (2) da li krši pravila iz pravilnika,
 (3) da li tvrdnje mogu dovesti kupca u zabludu, (4) jezik i pravopis za ciljno tržište.
-Odgovori ISKLJUČIVO JSON objektom: {"verdict": "allow"|"review"|"block", "reasons": [..], "fixes": [..]}.
+Odgovori pozivom alata `verdict` (kratko: najviše 3 razloga).
 'block' samo za jasno kršenje pravila. 'review' kad čovjek treba pogledati. Inače 'allow'."""
 
 
@@ -215,18 +215,26 @@ def ai_review(action_type: str, payload: dict, brand_book: str, rules_text: str,
         f"# Pravilnik\n{rules_text}\n\n# Brend knjiga\n{brand_book}\n\n"
         f"# Predložena radnja\nTip: {action_type}\nPodaci:\n```json\n{json.dumps(payload, ensure_ascii=False, indent=2)}\n```"
     )
+    tool = {"name": "verdict", "description": "Presuda Kontrolora za predloženu radnju.",
+            "input_schema": {"type": "object", "required": ["verdict"], "properties": {
+                "verdict": {"type": "string", "enum": ["allow", "review", "block"]},
+                "reasons": {"type": "array", "items": {"type": "string"}, "maxItems": 3,
+                            "description": "Najviše 3 kratka razloga, svaki do 20 riječi."},
+                "fixes": {"type": "array", "items": {"type": "string"}, "maxItems": 3}}}}
     try:
         resp = client.messages.create(
-            model=model, max_tokens=800, system=AI_REVIEW_INSTRUCTIONS,
+            model=model, max_tokens=1500, system=AI_REVIEW_INSTRUCTIONS,
             messages=[{"role": "user", "content": msg}],
+            tools=[tool], tool_choice={"type": "tool", "name": "verdict"},
         )
-        raw = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text").strip()
-        raw = raw[raw.find("{"): raw.rfind("}") + 1]
-        data = json.loads(raw)
+        data = next((b.input for b in resp.content if getattr(b, "type", "") == "tool_use"), None)
+        if data is None:   # rezerva: model je ipak odgovorio tekstom
+            raw = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text").strip()
+            data = json.loads(raw[raw.find("{"): raw.rfind("}") + 1])
         verdict = data.get("verdict", REVIEW)
         if verdict not in _ORDER:
             verdict = REVIEW
-        notes = "; ".join(data.get("reasons", []) + [f"Prijedlog: {f}" for f in data.get("fixes", [])])
+        notes = "; ".join(list(data.get("reasons") or []) + [f"Prijedlog: {f}" for f in data.get("fixes") or []])
         return verdict, notes
     except Exception as e:  # noqa: BLE001
         return REVIEW, f"AI pregled nije uspio ({e}); ide na ljudski pregled."

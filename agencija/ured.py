@@ -261,7 +261,7 @@ def decide(body: Decision, request: Request, ured: str | None = Cookie(default=N
     res = actions.owner_decision(body.id, body.ok)
     try:
         telegram.send(f"{'✅' if body.ok else '❌'} #{body.id} {'odobreno' if body.ok else 'odbijeno'} iz Kancelarije · "
-                      f"{telegram.esc(res.get('status', ''))}")
+                      f"{telegram.esc(res.get('status', ''))}", silent=True)
     except Exception:  # noqa: BLE001
         pass
     return {k: v for k, v in res.items() if k in ("status", "note", "error")}

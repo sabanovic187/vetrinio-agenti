@@ -145,3 +145,10 @@ def test_zbirna_poruka_mnozina():
     assert jobs._plural(1, ("objava", "objave", "objava")) == "1 objava"
     assert jobs._plural(3, ("objava", "objave", "objava")) == "3 objave"
     assert jobs._plural(12, ("objava", "objave", "objava")) == "12 objava"
+
+
+def test_citljiv_prijedlog_seo_paket():
+    from agencija import actions
+    t = actions.pretty_payload("shopify.update_product_seo", {"items": [
+        {"product_id": f"gid://x/{i}", "seo_title": f"Naslov {i}", "seo_description": "<p>Opis</p>"} for i in range(7)]})
+    assert "Proizvoda:</b> 7" in t and "Naslov 0" in t and "još 2" in t and "gid://" not in t
