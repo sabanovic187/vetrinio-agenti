@@ -163,6 +163,22 @@ def resolve_images(brand: str, payload: dict) -> list[str]:
     return refs[:10]
 
 
+def resolve_videos(brand: str, payload: dict) -> list[Path]:
+    """Videi objave: payload.videos (putanje u media folderu) ili kreative s meta.video_paths."""
+    refs: list[str] = list(payload.get("videos") or [])
+    ids = payload.get("creative_ids") or []
+    if not refs and ids:
+        rows = db.query("SELECT id, meta FROM creatives WHERE id = ANY(%s) AND (brand = %s OR brand IS NULL)", (list(ids), brand))
+        for r in rows:
+            refs += list((r["meta"] or {}).get("video_paths") or [])
+    out = []
+    for ref in refs:
+        p = Path(ref).resolve()
+        if MEDIA_DIR.resolve() in p.parents and p.exists():
+            out.append(p)
+    return out
+
+
 def caption(payload: dict, limit: int) -> str:
     text = (payload.get("text") or "").strip()
     tags = [t if t.startswith("#") else f"#{t}" for t in (payload.get("hashtags") or [])]
@@ -262,8 +278,11 @@ def publish_tiktok(brand: str, payload: dict, *, client: httpx.Client | None = N
     ili 'direct' (objavljuje odmah; tek kad TikTok odobri aplikaciju za javne objave)."""
     c = client or httpx.Client(timeout=60)
     token = _tt_token(c)["access_token"]
-    urls = [for_tiktok(brand, public_url(brand, ref, client=c)) for ref in resolve_images(brand, payload)]
     mode = (config.env("TIKTOK_POST_MODE") or "draft").lower()
+    videos = resolve_videos(brand, payload)
+    if videos:
+        return _tiktok_video(c, token, videos[0], payload, mode)
+    urls = [for_tiktok(brand, public_url(brand, ref, client=c)) for ref in resolve_images(brand, payload)]
     text = caption(payload, 4000)
     post_info: dict = {"title": (payload.get("title") or text.split("\n")[0])[:90], "description": text}
     if mode == "direct":
@@ -277,6 +296,31 @@ def publish_tiktok(brand: str, payload: dict, *, client: httpx.Client | None = N
     data = _tt(c, "post/publish/content/init/", token, body)
     return {"platform": "tiktok", "mode": mode, "publish_id": data.get("publish_id"), "images": urls,
             "note": "Objava čeka u TikTok aplikaciji (Inbox / obavijesti): otvori je i tapni Objavi." if mode != "direct" else None}
+
+
+def _tiktok_video(c: httpx.Client, token: str, path: Path, payload: dict, mode: str) -> dict:
+    """Video ide direktnim uploadom (FILE_UPLOAD): nacrt u TikTok inbox ili direktna objava."""
+    size = path.stat().st_size
+    if size > 64 * 1024 * 1024:
+        raise SocialError("Video je veći od 64 MB.")
+    source = {"source": "FILE_UPLOAD", "video_size": size, "chunk_size": size, "total_chunk_count": 1}
+    if mode == "direct":
+        creator = _tt(c, "post/publish/creator_info/query/", token, {})
+        levels = creator.get("privacy_level_options") or ["SELF_ONLY"]
+        body = {"post_info": {"title": caption(payload, 2000),
+                              "privacy_level": "PUBLIC_TO_EVERYONE" if "PUBLIC_TO_EVERYONE" in levels else levels[0],
+                              "disable_comment": False, "is_aigc": True},
+                "source_info": source}
+        data = _tt(c, "post/publish/video/init/", token, body)
+    else:
+        data = _tt(c, "post/publish/inbox/video/init/", token, {"source_info": source})
+    r = c.put(data["upload_url"], content=path.read_bytes(),
+              headers={"Content-Type": "video/mp4", "Content-Length": str(size), "Content-Range": f"bytes 0-{size - 1}/{size}"})
+    if r.status_code >= 400:
+        raise SocialError(f"TikTok upload videa: {r.status_code} {r.text[:200]}")
+    return {"platform": "tiktok", "mode": mode, "publish_id": data.get("publish_id"), "video": path.name,
+            "note": ("Video čeka u TikTok aplikaciji (Inbox / obavijesti): otvori ga, zalijepi opis i tapni Objavi. "
+                     "Opis: " + caption(payload, 300)) if mode != "direct" else None}
 
 
 # --- Pinterest (API v5) ---------------------------------------------------------------

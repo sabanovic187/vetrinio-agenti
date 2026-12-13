@@ -57,6 +57,13 @@ def common_tools(brand: str | None, agent: str, client) -> dict[str, Tool]:
             params.append(kind)
         return db.query(sql + " ORDER BY id DESC LIMIT %s", (*params, limit))
 
+    def make_product_video(product_id: str, scene: str, motion: str):
+        from .tools import video
+        try:
+            return video.produce(brand, product_id, scene, motion, client=client)
+        except video.VideoError as e:
+            return {"error": str(e)}
+
     def propose_action(action_type: str, payload: dict, reason: str):
         return actions.propose(brand, agent, action_type, payload, reason, client=client)
 
@@ -72,6 +79,12 @@ def common_tools(brand: str | None, agent: str, client) -> dict[str, Tool]:
         Tool("category_states", "Status svake kategorije (waiting | testing | winner | paused), od kad, hero proizvodi.",
              _s({}), lambda: db.query("SELECT category, status, since, last_tested, hero_products, note FROM category_state "
                                      "WHERE brand = %s ORDER BY category", (brand,)) if brand else []),
+        Tool("make_product_video",
+             "Napravi AI video proizvoda (uspravni 9:16, 5-8 s) iz prave fotografije: scena -> video (Seedance 2.0, "
+             "rezerva Veo 3.1) -> automatska provjera da je proizvod isti. Traje par minuta i košta ~1-3 $; dnevni i "
+             "mjesečni limit se sami provjeravaju. 'scene' = gdje proizvod stoji (okruženje, svjetlo, raspoloženje), "
+             "'motion' = pokret kamere/scene. Na engleskom. Vraća creative_id za social.publish_post.",
+             _s({"product_id": STR, "scene": STR, "motion": STR}, ["product_id", "scene", "motion"]), make_product_video),
         Tool("save_note", "Sačuvaj bilješku (zaključak, istraživanje, naučena lekcija) u zajedničku memoriju.",
              _s({"topic": STR, "body": STR}, ["topic", "body"]), save_note),
         Tool("read_notes", "Pročitaj bilješke iz zajedničke memorije, opcionalno po temi.",
@@ -153,8 +166,8 @@ AGENTS: dict[str, dict] = {
                        "mcp": ["meta_ads", "klaviyo", "google_ads"]},
     "researcher":     {"tools": ["save_note", "read_notes"], "shopify": True, "mcp": [], "web_search": True},
     "copywriter":     {"tools": ["save_creative", "list_creatives", "read_notes", "kpi_history", "rotation_plan"], "shopify": True, "mcp": []},
-    "visual":         {"tools": ["save_creative", "list_creatives", "read_notes", "rotation_plan"], "shopify": True, "mcp": []},
-    "social":         {"tools": ["rotation_plan", "list_creatives", "propose_action", "action_status", "read_notes", "save_note"], "shopify": True, "mcp": []},
+    "visual":         {"tools": ["save_creative", "list_creatives", "read_notes", "rotation_plan", "make_product_video"], "shopify": True, "mcp": []},
+    "social":         {"tools": ["rotation_plan", "list_creatives", "make_product_video", "propose_action", "action_status", "read_notes", "save_note"], "shopify": True, "mcp": []},
     "media_buyer":    {"tools": ["kpi_history", "rotation_plan", "category_states", "list_creatives", "propose_action", "action_status", "read_notes", "save_note"],
                        "shopify": False, "mcp": ["meta_ads", "google_ads"]},
     "email":          {"tools": ["list_creatives", "save_creative", "propose_action", "action_status", "read_notes"],

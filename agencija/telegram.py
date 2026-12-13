@@ -65,6 +65,17 @@ def send_photos(refs: list[str], caption: str = "", *, silent: bool = True) -> N
     r.raise_for_status()
 
 
+def send_video(path: str, caption: str = "", *, silent: bool = True) -> None:
+    token, chat = config.env("TELEGRAM_BOT_TOKEN"), config.env("TELEGRAM_OWNER_CHAT_ID")
+    if not (token and chat):
+        return
+    with open(path, "rb") as f:
+        httpx.post(f"https://api.telegram.org/bot{token}/sendVideo", timeout=300,
+                   data={"chat_id": chat, "caption": caption[:1000], "supports_streaming": "true",
+                         "disable_notification": str(silent).lower()},
+                   files={"video": ("video.mp4", f, "video/mp4")}).raise_for_status()
+
+
 def _split(text: str, limit: int = 3800) -> list[str]:
     """Telegram prima do 4096 znakova; duge poruke dijelimo po praznim redovima / redovima, bez gubitka teksta."""
     if len(text) <= limit:

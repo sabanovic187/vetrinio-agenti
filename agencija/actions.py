@@ -177,6 +177,10 @@ def _ask_owner(action_id, brand, agent, action_type, payload, reason, rev, polic
 def _preview_images(brand: str, payload: dict) -> None:
     """Prije pitanja za odobrenje pošalji vlasniku slike objave, da vidi šta tačno ide van."""
     try:
+        vids = social.resolve_videos(brand, payload)
+        if vids:
+            telegram.send_video(str(vids[0]), caption=social.caption(payload, 1000), silent=True)
+            return
         refs = social.resolve_images(brand, payload)
         telegram.send_photos(refs, caption=social.caption(payload, 1000), silent=True)
     except Exception as ex:  # noqa: BLE001

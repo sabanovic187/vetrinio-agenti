@@ -29,7 +29,7 @@ services:
       - ./config:/app/config:ro
       - ./prompts:/app/prompts:ro
       - ./rules:/app/rules:ro
-      - media:/media:ro
+      - media:/media
     expose: ["8000"]
 
   # Kancelarija (agencija.vetrinio.com): jedini servis dostupan s interneta, preko Cloudflare tunela
