@@ -17,6 +17,15 @@ def _api(method: str, payload: dict) -> dict:
     return r.json()["result"]
 
 
+def md_to_html(text: str) -> str:
+    """Agenti ponekad pišu Markdown (**bold**, `kod`); Telegram ovdje radi u HTML načinu."""
+    import re
+    text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text, flags=re.S)
+    text = re.sub(r"(?<![\w`])`([^`\n]+)`(?!`)", r"<code>\1</code>", text)
+    text = re.sub(r"^#{1,3}\s+(.+)$", r"<b>\1</b>", text, flags=re.M)
+    return text
+
+
 def send(text: str, buttons: list[list[tuple[str, str]]] | None = None, *, silent: bool = False) -> int | None:
     """Šalje poruku; buttons = [[(natpis, callback_data), ...], ...]. silent = bez zvuka/obavijesti. Vraća message_id."""
     chat = config.env("TELEGRAM_OWNER_CHAT_ID")

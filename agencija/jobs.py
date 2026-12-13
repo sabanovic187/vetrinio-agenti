@@ -28,7 +28,7 @@ def daily_report() -> dict:
             f"kampanja nosi kategoriju u nazivu), upiši sve brojke s record_kpi (category), uporedi sa "
             f"prosjekom zadnjih 14 dana (kpi_history) i označi anomalije. Na kraju napiši sažetak od najviše "
             f"6 redova na bosanskom: prihod, narudžbe, AOV, potrošnja, ROAS, jedna glavna opaska.")
-        parts.append(f"<b>{telegram.esc(config.brand(brand)['name'])}</b>\n{telegram.esc(summary)}")
+        parts.append(f"<b>{telegram.esc(config.brand(brand)['name'])}</b>\n{telegram.md_to_html(telegram.esc(summary))}")
     pending = db.one("SELECT count(*) AS n FROM actions WHERE status = 'awaiting_approval'")["n"]
     text = f"<b>Jutarnji izvještaj · {yesterday}</b>\n\n" + "\n\n".join(parts or ["Nijedna prodavnica još nije povezana."])
     if pending:
@@ -65,7 +65,7 @@ def weekly_plan() -> dict:
             "oglasi), trendovi i sezona za ciljne zemlje, prilike za proizvode. Svaki nalaz sačuvaj kao "
             "bilješku (save_note) s temom 'istrazivanje' i nazivom kategorije.")
         text = _director_plan(brand)
-        telegram.send("<b>Plan sedmice</b>\n\n" + telegram.esc(rotation.format_plan(plan)) + "\n\n" + telegram.esc(text))
+        telegram.send("<b>Plan sedmice</b>\n\n" + telegram.esc(rotation.format_plan(plan)) + "\n\n" + telegram.md_to_html(telegram.esc(text)))
     return {"ok": True}
 
 
@@ -88,7 +88,7 @@ def director_plan() -> dict:
         return {"skipped": "paused"}
     for brand in _active_brands():
         text = _director_plan(brand) or "(Direktor nije vratio tekst; provjeri agent_runs.)"
-        telegram.send("<b>Plan sedmice · Direktor</b>\n\n" + telegram.esc(text))
+        telegram.send("<b>Plan sedmice · Direktor</b>\n\n" + telegram.md_to_html(telegram.esc(text)))
     open_tasks = db.one("SELECT count(*) AS n FROM tasks WHERE status = 'open'")["n"]
     return {"ok": True, "open_tasks": open_tasks}
 
@@ -122,7 +122,7 @@ def monthly_report() -> dict:
         "Mjesečni izvještaj za vlasnika: koje kategorije rastu, koje stagniraju, šta su pokazali testovi, "
         "troškovi agenata (run_costs), prijedlog budžeta i omjera test/pobjednici za idući mjesec i "
         "3 najvažnije odluke. Najviše 20 redova.")
-    telegram.send("<b>Mjesečni izvještaj</b>\n\n" + telegram.esc(report))
+    telegram.send("<b>Mjesečni izvještaj</b>\n\n" + telegram.md_to_html(telegram.esc(report)))
     return {"ok": True}
 
 

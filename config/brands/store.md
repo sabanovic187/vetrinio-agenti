@@ -9,6 +9,7 @@
 - Do sada nema nijedne narudžbe: nule u Shopify KPI su STVARNE, nisu greška u vezi. Ne tražiti od vlasnika provjeru veze zbog nula.
 - Plaćanje: PayPal aktivan. Tržišta: EU (27 zemalja) i BiH, dostava 4,99 €.
 - Oglasi: budžet 0 € dok media_buyer ne potvrdi praćenje; zatim mali test (prijedlog iznosa vlasniku).
+- Zaliha 0 na proizvodima je NORMALNA: dropshipping, Shopify ne prati inventar (tracked = false, prodaja dozvoljena i bez zalihe). Proizvodi su kupljivi; ne prijavljuj to kao problem.
 - Email (Klaviyo) još nije povezan: email agent priprema samo nacrte tokova i mejlova, bez prijedloga radnji.
 - Društvene mreže: Instagram https://www.instagram.com/vetrinio i TikTok https://www.tiktok.com/@vetrinio (otvoreni 11.12.2026, bez objava i pratilaca). Facebook stranica još nije napravljena. Objave idu samo uz odobrenje vlasnika.
 
