@@ -129,10 +129,9 @@ def is_pair_product(product: dict) -> bool:
 def _vision(content: list, tool: dict, client=None) -> dict:
     import anthropic
     cl = client or anthropic.Anthropic()
-    resp = cl.messages.create(model=config.model_for("visual"), max_tokens=800, tools=[tool],
-                              tool_choice={"type": "tool", "name": tool["name"]},
-                              messages=[{"role": "user", "content": content}])
-    return next((b.input for b in resp.content if getattr(b, "type", "") == "tool_use"), {})
+    from agencija.llm_tools import call_tool
+    return call_tool(cl, model=config.model_for("visual"), tool=tool, max_tokens=800,
+                     messages=[{"role": "user", "content": content}])
 
 
 def pick_image(product: dict, client=None) -> str:

@@ -222,15 +222,11 @@ def ai_review(action_type: str, payload: dict, brand_book: str, rules_text: str,
                             "description": "Najviše 3 kratka razloga, svaki do 20 riječi."},
                 "fixes": {"type": "array", "items": {"type": "string"}, "maxItems": 3}}}}
     try:
-        resp = client.messages.create(
-            model=model, max_tokens=1500, system=AI_REVIEW_INSTRUCTIONS,
-            messages=[{"role": "user", "content": msg}],
-            tools=[tool], tool_choice={"type": "tool", "name": "verdict"},
-        )
-        data = next((b.input for b in resp.content if getattr(b, "type", "") == "tool_use"), None)
-        if data is None:   # rezerva: model je ipak odgovorio tekstom
-            raw = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text").strip()
-            data = json.loads(raw[raw.find("{"): raw.rfind("}") + 1])
+        from agencija.llm_tools import call_tool
+        data = call_tool(client, model=model, tool=tool, max_tokens=1500, system=AI_REVIEW_INSTRUCTIONS,
+                         messages=[{"role": "user", "content": msg}])
+        if not data:
+            raise ValueError("model nije vratio presudu")
         verdict = data.get("verdict", REVIEW)
         if verdict not in _ORDER:
             verdict = REVIEW
