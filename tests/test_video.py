@@ -65,3 +65,15 @@ def test_tiktok_video_nacrt(tmp_path, monkeypatch):
     assert init["source_info"] == {"source": "FILE_UPLOAD", "video_size": 1000, "chunk_size": 1000, "total_chunk_count": 1}
     assert seen[1][0] == "PUT" and seen[1][2]["content-range"] == "bytes 0-999/1000"
     assert res["publish_id"] == "P" and "Hook line" in res["note"]
+
+
+def test_pad_9x16_keeps_whole_photo():
+    import io
+    from PIL import Image
+    src = Image.new("RGB", (1000, 1000), (0, 200, 0))
+    b = io.BytesIO(); src.save(b, "JPEG")
+    out = Image.open(io.BytesIO(video.pad_9x16(b.getvalue())))
+    assert out.size == (1080, 1920)
+    # sredina je proizvod (zeleno), ništa nije odrezano po širini
+    r, g, _ = out.getpixel((5, 960))
+    assert g > 150 and r < 80

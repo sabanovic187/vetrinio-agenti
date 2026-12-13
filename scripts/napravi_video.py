@@ -19,6 +19,6 @@ except video.VideoError as e:
     print("NIJE USPJELO:", e)
     telegram.send(f"🎬 Video nije napravljen: {telegram.esc(e)}")
     sys.exit(1)
-telegram.send_video(r["video_path"], caption=f"Proba videa · {r['model'].split('/')[1]} · pokušaj {r['attempts']} · "
+telegram.send_video(r["video_path"], caption=f"Proba videa · {r['model'].split('/')[1]} · {r['scene']} · pokušaj {r['attempts']} · "
                     f"ovaj mjesec potrošeno {r['spent_month_usd']:.2f} $", silent=False)
 print("GOTOVO:", r)

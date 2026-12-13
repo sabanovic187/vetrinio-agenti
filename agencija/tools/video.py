@@ -148,10 +148,14 @@ def pick_image(product: dict, client=None) -> str:
     for i, u in enumerate(urls):
         content += [{"type": "text", "text": f"Slika {i}:"}, {"type": "image", "source": {"type": "url", "url": u}}]
     tool = {"name": "izbor", "description": "Izbor fotografije", "input_schema": {"type": "object", "required": ["index"],
-            "properties": {"index": {"type": "integer"}, "pair_found": {"type": "boolean"}, "why": {"type": "string"}}}}
-    if len(urls) == 1 and not pair:
-        return urls[0]
+            "properties": {"index": {"type": "integer"}, "pair_found": {"type": "boolean"}, "why": {"type": "string"},
+                           "details": {"type": "string", "description": (
+                               "In English, max 60 words: the exact visual details of the product on the chosen photo "
+                               "that an image model could get wrong and must keep unchanged: colors, materials, "
+                               "opaque vs transparent parts (e.g. a lens disc filling a ring, not a hole), "
+                               "number of items, small parts.")}}}}
     res = _vision(content, tool, client)
+    pick_image.details = (res.get("details") or "").strip()
     if pair and not res.get("pair_found", False):
         raise VideoError("Proizvod se prodaje u paru, a nijedna fotografija ne prikazuje par. AI ne smije izmišljati "
                          "drugi komad; za ovaj proizvod napravi objavu od pravih fotografija.")
@@ -177,31 +181,79 @@ def crop_9x16(data: bytes) -> bytes:
     return out.getvalue()
 
 
-def make_scene(image_url: str, scene_prompt: str, pair: bool, c: httpx.Client, workdir: Path, brand: str) -> str:
+def pad_9x16(data: bytes) -> bytes:
+    """Cijela fotografija (ništa odrezano) na 1080x1920, s mutnom verzijom iste slike kao pozadinom."""
+    from PIL import Image, ImageFilter
+    im = Image.open(io.BytesIO(data)).convert("RGB")
+    bg = im.copy()
+    bw, bh = bg.size
+    scale = max(W / bw, H / bh)
+    bg = bg.resize((int(bw * scale) + 1, int(bh * scale) + 1)).crop((0, 0, W, H)).filter(ImageFilter.GaussianBlur(40))
+    fg_scale = min(W / im.width, H / im.height)
+    fg = im.resize((int(im.width * fg_scale), int(im.height * fg_scale)), Image.LANCZOS)
+    bg.paste(fg, ((W - fg.width) // 2, (H - fg.height) // 2))
+    out = io.BytesIO()
+    bg.save(out, "JPEG", quality=92)
+    return out.getvalue()
+
+
+def scene_check(original_url: str, scene: bytes, details: str, pair: bool, client=None) -> dict:
+    """Jeftina provjera PRIJE videa: je li proizvod na sceni isti kao na originalu."""
+    content: list = [{"type": "text", "text": (
+        "First image: original product photo. Second image: AI-generated scene with the same product. Is the product "
+        "in the scene IDENTICAL to the original? Reject if any part was added, removed, recolored, reshaped, made "
+        "transparent/hollow or opaque, or cut off by the frame."
+        + (f" Key details that must match: {details}" if details else "")
+        + (" The product is a pair: both items must be visible." if pair else ""))},
+        {"type": "image", "source": {"type": "url", "url": original_url}},
+        {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                     "data": base64.b64encode(scene).decode()}}]
+    tool = {"name": "presuda", "description": "Vjernost proizvoda na sceni", "input_schema": {
+        "type": "object", "required": ["faithful"], "properties": {
+            "faithful": {"type": "boolean"}, "problems": {"type": "array", "items": {"type": "string"}}}}}
+    return _vision(content, tool, client)
+
+
+def make_scene(image_url: str, scene_prompt: str, pair: bool, c: httpx.Client, workdir: Path, brand: str,
+               details: str = "", client=None, tries: int = 2) -> tuple[str, list[str]]:
+    """Vraća (URL scene, problemi). Ako AI scena dvaput ne prođe provjeru, koristi se prava fotografija."""
     prompt = (f"{scene_prompt} Photorealistic product photo, vertical 9:16 composition with the product fully "
               f"inside the frame and centered. {'Show both items of the pair, exactly as in the photo. ' if pair else ''}"
+              f"{('Keep these product details exactly: ' + details + ' ') if details else ''}"
               f"{NO_INVENT} No text, no watermark.")
+    problems: list[str] = []
     for ep in SCENE_MODELS:
         props = fal_schema(ep, c)
         if not props:
             continue
-        args: dict = {"prompt": prompt, "num_images": 1}
-        args["image_urls" if "image_urls" in props else "image_url"] = [image_url] if "image_urls" in props else image_url
-        if "aspect_ratio" in props and (ar := pick_enum(props["aspect_ratio"], ["9:16"])):
-            args["aspect_ratio"] = ar
-        res = fal_run(ep, {k: v for k, v in args.items() if k in props or k in ("prompt",)}, c)
-        imgs = res.get("images") or []
-        if imgs:
-            raw = c.get(imgs[0]["url"]).content
-            path = workdir / f"scena-{uuid.uuid4().hex[:8]}.jpg"
-            path.write_bytes(crop_9x16(raw))
-            return social.upload_to_shopify(brand, path)
-    raise VideoError("Nijedan model za scenu nije dostupan.")
+        for _ in range(tries):
+            args: dict = {"prompt": prompt, "num_images": 1}
+            args["image_urls" if "image_urls" in props else "image_url"] = [image_url] if "image_urls" in props else image_url
+            if "aspect_ratio" in props and (ar := pick_enum(props["aspect_ratio"], ["9:16"])):
+                args["aspect_ratio"] = ar
+            res = fal_run(ep, {k: v for k, v in args.items() if k in props or k in ("prompt",)}, c)
+            _add_spend(SCENE_COST)
+            imgs = res.get("images") or []
+            if not imgs:
+                continue
+            data = crop_9x16(c.get(imgs[0]["url"]).content)
+            verdict = scene_check(image_url, data, details, pair, client)
+            if verdict.get("faithful"):
+                path = workdir / f"scena-{uuid.uuid4().hex[:8]}.jpg"
+                path.write_bytes(data)
+                return social.upload_to_shopify(brand, path), problems
+            problems.append("scena: " + "; ".join(verdict.get("problems") or ["nevjeran proizvod"]))
+        break   # model postoji, ali ne daje vjernu scenu: ne trošimo dalje
+    # Rezerva: prava fotografija dobavljača, cijela, na mutnoj pozadini (ništa izmišljeno)
+    path = workdir / f"original-{uuid.uuid4().hex[:8]}.jpg"
+    path.write_bytes(pad_9x16(c.get(image_url).content))
+    return social.upload_to_shopify(brand, path), problems
 
 
-def make_clip(endpoint: str, scene_url: str, motion: str, pair: bool, c: httpx.Client) -> str:
+def make_clip(endpoint: str, scene_url: str, motion: str, pair: bool, c: httpx.Client, details: str = "") -> str:
     props = fal_schema(endpoint, c)
-    prompt = (f"{motion} {'Both items of the pair stay visible. ' if pair else ''}{NO_INVENT} "
+    prompt = (f"{motion} {'Both items of the pair stay visible. ' if pair else ''}"
+              f"{('The product must keep these details in every frame: ' + details + ' ') if details else ''}{NO_INVENT} "
               "Smooth, realistic motion, no text on screen.")
     args: dict = {"prompt": prompt}
     args[next((f for f in ("image_url", "start_image_url") if f in props), "image_url")] = scene_url
@@ -234,11 +286,12 @@ def frames(video: Path, n: int = 4) -> list[bytes]:
     return out
 
 
-def fidelity_check(original_url: str, video: Path, pair: bool, client=None) -> dict:
+def fidelity_check(original_url: str, video: Path, pair: bool, client=None, details: str = "") -> dict:
     content: list = [{"type": "text", "text": (
         "Original product photo first, then frames from an AI product video. Is the product in the video the SAME as "
         "in the original? Reject if anything was added (lights, glow, LEDs, buttons, parts, logos, text), removed, "
         "recolored, reshaped, squashed or stretched, or if the product looks deformed in any frame."
+        + (f" Key details: {details}" if details else "")
         + (" The product is sold as a pair: reject if the pair is not shown or a third item appears." if pair else ""))},
         {"type": "image", "source": {"type": "url", "url": original_url}}]
     for f in frames(video):
@@ -277,10 +330,10 @@ def produce(brand: str, product_id: str, scene_prompt: str, motion_prompt: str, 
     c = http or httpx.Client(timeout=120, follow_redirects=True)
     outdir = social.MEDIA_DIR / "video" / dt.date.today().isoformat()
     outdir.mkdir(parents=True, exist_ok=True)
+    pick_image.details = ""
     original = pick_image(product, client)
-    scene = make_scene(original, scene_prompt, pair, c, outdir, brand)
-    _add_spend(SCENE_COST)
-    problems_all = []
+    details = getattr(pick_image, "details", "")
+    scene, problems_all = make_scene(original, scene_prompt, pair, c, outdir, brand, details, client)
     attempt = 0
     for endpoint, price in VIDEO_MODELS:
         for _ in range(2):
@@ -288,11 +341,11 @@ def produce(brand: str, product_id: str, scene_prompt: str, motion_prompt: str, 
             if attempt > max_attempts:
                 break
             check_budget(price)
-            url = make_clip(endpoint, scene, motion_prompt, pair, c)
+            url = make_clip(endpoint, scene, motion_prompt, pair, c, details)
             _add_spend(price)
             path = outdir / f"{product.get('handle', 'video')[:40]}-{uuid.uuid4().hex[:6]}.mp4"
             path.write_bytes(c.get(url).content)
-            verdict = fidelity_check(original, path, pair, client)
+            verdict = fidelity_check(original, path, pair, client, details)
             if verdict.get("faithful"):
                 shop_url = upload_video(brand, path, c)
                 meta = {"video_paths": [str(path)], "image_urls": [scene], "original": original, "model": endpoint,
@@ -302,7 +355,8 @@ def produce(brand: str, product_id: str, scene_prompt: str, motion_prompt: str, 
                              "(%s,'visual','video','en',%s,%s,%s) RETURNING id",
                              (brand, f"Video: {product.get('title')}", motion_prompt, meta))
                 return {"creative_id": row["id"], "video_path": str(path), "scene_url": scene, "model": endpoint,
+                        "scene": "prava fotografija" if "/original-" in scene or "original-" in scene.rsplit("/", 1)[-1] else "AI scena",
                         "attempts": attempt, "spent_month_usd": spent_this_month()}
             problems_all.append(f"{endpoint.split('/')[1]}: {'; '.join(verdict.get('problems') or ['nevjeran proizvod'])}")
             path.unlink(missing_ok=True)
-    raise VideoError("Nijedan video nije prošao provjeru vjernosti: " + " | ".join(problems_all)[:800])
+    raise VideoError("Nijedan video nije prošao provjeru vjernosti: " + " | ".join(problems_all)[:1500])
