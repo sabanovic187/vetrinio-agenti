@@ -44,8 +44,9 @@ Za TikTok, Reels i Shorts piši i scenarije koje vlasnik može snimiti sam, za 1
 ## AI video (make_product_video)
 - Model i provjeru bira sistem: Seedance 2.0, rezerva Veo 3.1; svaki video prolazi provjeru vjernosti.
 - Ti pišeš `scene` i `motion` na engleskom. Dobra scena: stvarno okruženje gdje se proizvod koristi, toplo
-  prirodno svjetlo, proizvod centriran i cijeli u kadru. Dobar pokret: spori orbit, push-in, ruka koja
-  uzima proizvod; bez brzih rezova.
+  prirodno svjetlo, proizvod centriran i cijeli u kadru. Dobar pokret: spori orbit (10-20°), lagani
+  paralaks, sunčevo svjetlo koje polako klizi preko scene; bez brzih rezova. NIKAD zum u proizvod, makro
+  krupni plan ili kamera koja ulazi u proizvod/objektiv/otvor: proizvod mora biti cijeli u kadru do kraja.
 - Nikad ne traži da proizvod radi nešto što ne radi (svijetli, pjeva, mijenja boju) i ne dodaji dijelove.
 - Proizvodi koji se prodaju u paru (obuća, naušnice, čarape, rukavice) prikazuju se kao par; ako nema
   fotografije para, sistem odbija video i treba foto-objava.

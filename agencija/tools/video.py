@@ -31,6 +31,9 @@ W, H = 1080, 1920
 
 PAIR_WORDS = ("shoe", "boot", "heel", "sandal", "sneaker", "slipper", "loafer", "pump", "clog", "trainer",
               "earring", "sock", "glove", "mitten", "cufflink")
+FRAMING = ("The whole product stays fully visible and roughly the same size in frame for the entire video. "
+           "No zoom-in, no macro close-up, the camera never moves into or through the product, its lens or any "
+           "opening. Gentle, slow camera movement only.")
 NO_INVENT = ("Do not add, remove or change anything on the product: no added lights, glow, LEDs, screens, buttons, "
              "logos, text, straps, parts or colors that are not in the original photo. Keep its exact shape, "
              "proportions, size, color, material and every detail.")
@@ -253,7 +256,7 @@ def make_scene(image_url: str, scene_prompt: str, pair: bool, c: httpx.Client, w
 def make_clip(endpoint: str, scene_url: str, motion: str, pair: bool, c: httpx.Client, details: str = "") -> str:
     props = fal_schema(endpoint, c)
     prompt = (f"{motion} {'Both items of the pair stay visible. ' if pair else ''}"
-              f"{('The product must keep these details in every frame: ' + details + ' ') if details else ''}{NO_INVENT} "
+              f"{('The product must keep these details in every frame: ' + details + ' ') if details else ''}{FRAMING} {NO_INVENT} "
               "Smooth, realistic motion, no text on screen.")
     args: dict = {"prompt": prompt}
     args[next((f for f in ("image_url", "start_image_url") if f in props), "image_url")] = scene_url
@@ -264,7 +267,8 @@ def make_clip(endpoint: str, scene_url: str, motion: str, pair: bool, c: httpx.C
     if "generate_audio" in props:
         args["generate_audio"] = True
     if "negative_prompt" in props:
-        args["negative_prompt"] = "added lights, glow, extra parts, deformed product, stretched, squashed, text, watermark"
+        args["negative_prompt"] = ("added lights, glow, extra parts, deformed product, stretched, squashed, zoom into the product, "
+                                   "macro close-up, camera entering the object, cropped product, text, watermark")
     res = fal_run(endpoint, args, c)
     url = (res.get("video") or {}).get("url")
     if not url:
@@ -290,7 +294,8 @@ def fidelity_check(original_url: str, video: Path, pair: bool, client=None, deta
     content: list = [{"type": "text", "text": (
         "Original product photo first, then frames from an AI product video. Is the product in the video the SAME as "
         "in the original? Reject if anything was added (lights, glow, LEDs, buttons, parts, logos, text), removed, "
-        "recolored, reshaped, squashed or stretched, or if the product looks deformed in any frame."
+        "recolored, reshaped, squashed or stretched, or if the product looks deformed in any frame. Also reject "
+        "if the whole product is not fully visible in EVERY frame (camera zoomed into it, cropped it or went inside it)."
         + (f" Key details: {details}" if details else "")
         + (" The product is sold as a pair: reject if the pair is not shown or a third item appears." if pair else ""))},
         {"type": "image", "source": {"type": "url", "url": original_url}}]
