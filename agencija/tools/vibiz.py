@@ -332,13 +332,51 @@ def draft_post(platform: str, caption: str, media_urls: list[str] | None = None)
         return s.call("vibiz_draft_post", {"drafts": [d]})
 
 
+def _find_num(obj, words: tuple[str, ...]):
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if any(w in k.lower() for w in words) and isinstance(v, (int, float)) and not isinstance(v, bool):
+                return float(v)
+        for v in obj.values():
+            r = _find_num(v, words)
+            if r is not None:
+                return r
+    elif isinstance(obj, list):
+        for v in obj:
+            r = _find_num(v, words)
+            if r is not None:
+                return r
+    return None
+
+
+def _find_str(obj, words: tuple[str, ...]):
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if any(w in k.lower() for w in words) and isinstance(v, str):
+                return v
+        for v in obj.values():
+            r = _find_str(v, words)
+            if r:
+                return r
+    return None
+
+
 def billing(s: Session) -> dict:
-    """{credits, plan} iz Vibiza (besplatno, samo čitanje)."""
+    """{credits, plan} iz Vibiza (besplatno, samo čitanje). Prepoznaje i JSON i tekstualni odgovor."""
     res = s.call("vibiz_billing", {"vibiz": SLUG}, target=False)
-    if "credits" in res or "plan" in res:
-        return {"credits": res.get("credits"), "plan": res.get("plan")}
-    m = re.search(r"([\d.,]+)\s*credits?,\s*([\w ]+?) plan", res.get("text", ""), re.I)
-    return {"credits": float(m.group(1).replace(",", "")), "plan": m.group(2).strip()} if m else {"text": res.get("text", "")[:120]}
+    credits = _find_num(res, ("credit", "balance"))
+    plan = _find_str(res, ("plan", "tier"))
+    text = json.dumps(res, ensure_ascii=False) if "text" not in res else res["text"]
+    if credits is None:
+        m = re.search(r"([\d][\d.,]*)\s*credits?", text, re.I)
+        if m:
+            credits = float(m.group(1).replace(",", ""))
+    if not plan:
+        m = re.search(r"(\w+) plan", text, re.I)
+        plan = m.group(1) if m else None
+    if isinstance(plan, str) and len(plan) > 30:
+        plan = None
+    return {"credits": credits, "plan": plan} if credits is not None else {"credits": None, "text": text[:160]}
 
 
 def posts(s: Session, status: str, limit: int = 20) -> list[dict]:

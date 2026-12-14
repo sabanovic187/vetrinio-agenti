@@ -180,7 +180,7 @@ def connections() -> list[dict]:
             continue
         exp = v.get("expires_at")
         note = "povezano"
-        if v.get("username"):
+        if v.get("username") and len(v["username"]) <= 24:
             note = "@" + v["username"]
         ok = True
         if exp and not v.get("refresh_token") and exp < time.time():

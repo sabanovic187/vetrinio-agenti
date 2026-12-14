@@ -480,7 +480,7 @@ function renderSpend(){
   h+=`<div class="svc"><i style="background:#7c5cff"></i>Vibiz · Instagram i Facebook</div>`;
   if(v.connected&&v.billing&&v.billing.credits!=null)h+=`<div class="credits"><b>${Math.round(v.billing.credits)}</b><span>kredita ostalo · ${esc(v.billing.plan||'')} plan</span></div>`;
   else if(v.error)h+=`<p class="err">Vibiz se ne javlja: ${esc(v.error)}</p>`;
-  else h+=`<p class="sub">${v.connected===false?'Nije povezan.':'Nema podataka.'}</p>`;
+  else h+=`<p class="sub">${v.connected===false?'Nije povezan.':esc((v.billing&&v.billing.text)||'Nema podataka.')}</p>`;
   $('spend').innerHTML=h;
 }
 const PL={instagram:'Instagram',facebook:'Facebook',tiktok:'TikTok',pinterest:'Pinterest',x:'X',linkedin:'LinkedIn'};

@@ -87,3 +87,18 @@ def test_sync_dry_run_changes_nothing(monkeypatch):
     monkeypatch.setattr(vibiz, "Session", lambda: fake)
     st = vibiz.sync_catalog([P("1", "A thing", 1)], dry_run=True)
     assert st["to_create"] == 1 and [t for t, _ in fake.calls] == ["vibiz_list_offers"]
+
+
+class BillSession:
+    def __init__(self, res):
+        self.res = res
+
+    def call(self, tool, args, target=True):
+        assert target is False and args == {"vibiz": vibiz.SLUG}
+        return self.res
+
+
+def test_billing_formats():
+    assert vibiz.billing(BillSession({"text": "Billing for x: 211.91 credits, Pro plan. Not enough..."})) == {"credits": 211.91, "plan": "Pro"}
+    assert vibiz.billing(BillSession({"ok": True, "billing": {"creditBalance": 50, "planName": "Pro"}})) == {"credits": 50.0, "plan": "Pro"}
+    assert vibiz.billing(BillSession({"text": "nešto drugo"}))["credits"] is None
