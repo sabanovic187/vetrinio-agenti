@@ -245,3 +245,41 @@ def catalog_for_vibiz(brand: str) -> list[dict]:
         if not data["pageInfo"]["hasNextPage"]:
             return out
         after = data["pageInfo"]["endCursor"]
+
+
+
+# --- Sažeci za agente (manje tokena) ------------------------------------------------
+
+def _strip_html(html: str) -> str:
+    import re
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html or "")).strip()
+
+
+def product_brief(p: dict) -> dict:
+    """Jedan red po proizvodu: bez varijanti i SEO teksta."""
+    prices = [float(e["node"]["price"]) for e in (p.get("variants") or {}).get("edges", []) if e["node"].get("price")]
+    return {"id": p["id"], "title": p["title"], "handle": p.get("handle"), "status": p.get("status"),
+            "type": p.get("productType"), "stock": p.get("totalInventory"),
+            "price_min": min(prices) if prices else None, "price_max": max(prices) if prices else None,
+            "variants": len(prices)}
+
+
+def products_for_agent(brand: str, search: str | None = None, limit: int = 20) -> dict:
+    limit = max(1, min(int(limit or 20), 30))
+    items = [product_brief(p) for p in list_products(brand, search, limit)]
+    return {"count": len(items), "products": items,
+            "note": "Sažetak (najviše 30). Za opis, slike i varijante jednog proizvoda koristi shopify_product."}
+
+
+def product_for_agent(brand: str, product_id: str) -> dict:
+    p = dict(get_product(brand, product_id) or {})
+    if not p:
+        return {"error": "Proizvod ne postoji."}
+    p["description"] = _strip_html(p.pop("descriptionHtml", ""))[:3000]
+    vs = [e["node"] for e in (p.pop("variants", None) or {}).get("edges", [])]
+    p["variants"] = [{"id": v["id"], "title": v["title"], "price": v["price"], "stock": v.get("inventoryQuantity")}
+                     for v in vs[:15]]
+    if len(vs) > 15:
+        p["variants_more"] = len(vs) - 15
+    p["image_urls"] = (p.get("image_urls") or [])[:6]
+    return p

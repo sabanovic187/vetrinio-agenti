@@ -37,6 +37,10 @@ def _block_to_dict(b) -> dict:
     return b.model_dump(exclude_none=True) if hasattr(b, "model_dump") else dict(b)
 
 
+# Svaki rezultat alata ostaje u razgovoru i šalje se ponovo u svakom sljedećem koraku, pa ga držimo malim.
+TOOL_RESULT_MAX = int(config.env("TOOL_RESULT_MAX", "12000"))
+
+
 def _cache_tail(messages: list[dict]) -> list[dict]:
     """Označi zadnju poruku za keš, da se dosadašnji razgovor u sljedećem koraku čita iz keša."""
     if not messages:
@@ -155,6 +159,9 @@ class Agent:
         try:
             out = tool.fn(**(call.get("input") or {}))
             text = out if isinstance(out, str) else json.dumps(out, ensure_ascii=False, default=str)
-            return {"type": "tool_result", "tool_use_id": call["id"], "content": text[:50_000]}
+            if len(text) > TOOL_RESULT_MAX:
+                text = text[:TOOL_RESULT_MAX] + (f"\n[ODSJEČENO: rezultat ima {len(text)} znakova, prikazano {TOOL_RESULT_MAX}. "
+                                                 "Suzi upit (search, manji limit) umjesto da tražiš sve.]")
+            return {"type": "tool_result", "tool_use_id": call["id"], "content": text}
         except Exception as e:  # noqa: BLE001
             return {"type": "tool_result", "tool_use_id": call["id"], "is_error": True, "content": f"Greška: {e}"}

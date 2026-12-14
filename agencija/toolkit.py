@@ -178,10 +178,11 @@ def shopify_tools(brand: str) -> dict[str, Tool]:
         Tool("shopify_kpi", "Prodaja za jedan dan iz Shopifyja (prihod, narudžbe, AOV, novi kupci, top proizvodi).",
              _s({"day": {"type": "string", "description": "YYYY-MM-DD"}}, ["day"]),
              lambda day: shopify.kpi_for_day(brand, dt.date.fromisoformat(day))),
-        Tool("shopify_products", "Lista proizvoda (opcionalno Shopify search upit, npr. 'tag:zima').",
-             _s({"search": STR, "limit": INT}), lambda search=None, limit=100: shopify.list_products(brand, search, limit)),
-        Tool("shopify_product", "Detalji jednog proizvoda po GID-u.",
-             _s({"product_id": STR}, ["product_id"]), lambda product_id: shopify.get_product(brand, product_id)),
+        Tool("shopify_products", "Sažeta lista proizvoda (id, naziv, cijena od-do, zaliha), najviše 30. Uvijek suzi "
+             "Shopify search upitom (npr. 'title:*lamp*', 'tag:zima', 'product_type:Pets'); nikad ne listaj cijeli katalog.",
+             _s({"search": STR, "limit": INT}), lambda search=None, limit=20: shopify.products_for_agent(brand, search, limit)),
+        Tool("shopify_product", "Detalji jednog proizvoda po GID-u: opis (tekst), do 15 varijanti s cijenama, do 6 slika.",
+             _s({"product_id": STR}, ["product_id"]), lambda product_id: shopify.product_for_agent(brand, product_id)),
     ]}
 
 
