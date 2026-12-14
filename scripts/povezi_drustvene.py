@@ -4,6 +4,7 @@ Pokretanje na serveru:
     docker compose exec agents python scripts/povezi_drustvene.py instagram
     docker compose exec agents python scripts/povezi_drustvene.py tiktok
     docker compose exec agents python scripts/povezi_drustvene.py pinterest
+    docker compose exec agents python scripts/povezi_drustvene.py google      (Merchant Center, samo čitanje)
     docker compose exec agents python scripts/povezi_drustvene.py status
 
 Skripta ispiše link. Otvori ga u pregledniku, prijavi se na profil Vetrinio i dozvoli pristup.
@@ -116,8 +117,30 @@ def pinterest() -> None:
     print(f"\nGOTOVO: Pinterest {me.get('username') or ''} je povezan.")
 
 
+def google() -> None:
+    from agencija.tools import merchant
+    cid, secret = _need("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET")
+    _need("MERCHANT_ID")
+    state = secrets.token_urlsafe(12)
+    url = "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode({
+        "client_id": cid, "redirect_uri": REDIRECT, "response_type": "code", "scope": merchant.SCOPE,
+        "access_type": "offline", "prompt": "consent", "state": state})
+    print("\n1) Otvori ovaj link i prijavi se kao vetrinio.shop@gmail.com:\n\n" + url + "\n")
+    code = _code_from(input("2) Zalijepi adresu na koju te vratio (počinje s https://vetrinio.com/?state=...):\n> "), state)
+    r = httpx.post(merchant.TOKEN_URL, timeout=30, data={"client_id": cid, "client_secret": secret, "code": code,
+                                                         "grant_type": "authorization_code", "redirect_uri": REDIRECT})
+    body = r.json()
+    if "refresh_token" not in body:
+        sys.exit(f"Google nije dao refresh token: {body.get('error_description') or r.text[:300]}")
+    social.save_integration("google", {"refresh_token": body["refresh_token"], "access_token": body.get("access_token"),
+                                       "expires_at": time.time() + int(body.get("expires_in", 3600))})
+    s = merchant.issues(limit=0)
+    print(f"\nGOTOVO: Merchant Center je povezan. Proizvoda: {s['total']} (odobreno {s['approved']}, "
+          f"odbijeno {s['disapproved']}, na čekanju {s['pending']}).")
+
+
 def status() -> None:
-    for k in ("instagram", "tiktok", "pinterest"):
+    for k in ("instagram", "tiktok", "pinterest", "google"):
         v = social.get_integration(k)
         if not v:
             print(f"{k}: nije povezan")
@@ -127,5 +150,5 @@ def status() -> None:
 
 
 if __name__ == "__main__":
-    {"instagram": instagram, "tiktok": tiktok, "pinterest": pinterest, "status": status}.get(
+    {"instagram": instagram, "tiktok": tiktok, "pinterest": pinterest, "google": google, "status": status}.get(
         (sys.argv[1:] or ["status"])[0], status)()

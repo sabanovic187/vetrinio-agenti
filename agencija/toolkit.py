@@ -74,6 +74,13 @@ def common_tools(brand: str | None, agent: str, client) -> dict[str, Tool]:
         except Exception as e:  # noqa: BLE001
             return {"error": f"Pregled slika nije uspio: {e}"}
 
+    def merchant_issues(limit: int = 50):
+        from .tools import merchant
+        try:
+            return merchant.issues(limit)
+        except merchant.MerchantError as e:
+            return {"error": str(e)}
+
     def make_instagram_image(product_id: str, scene: str):
         from .tools import igimage, video
         try:
@@ -115,6 +122,10 @@ def common_tools(brand: str | None, agent: str, client) -> dict[str, Tool]:
              "prikazuje li stvari kojih nema u opisu, i da li je upotrebljiva za objavu. Vraća usable_urls. "
              "OBAVEZNO prije svake foto-objave: u objavu stavi samo slike iz usable_urls.",
              _s({"product_id": STR}, ["product_id"]), inspect_product_images),
+        Tool("merchant_issues",
+             "Google Merchant Center: koliko je proizvoda odobreno/odbijeno/na čekanju, najčešći problemi i lista "
+             "proizvoda s problemima (sa shopify_product_id). Samo čitanje.",
+             _s({"limit": INT}), merchant_issues),
         Tool("make_instagram_image",
              "INSTAGRAM format (~0,15-0,30 $): fotorealistična AI lifestyle slika proizvoda 4:5, napravljena iz više "
              "pravih fotografija, automatski provjerena da je proizvod isti, s Vetrinio trakom (logo + vetrinio.com). "
@@ -208,7 +219,7 @@ def director_tools() -> dict[str, Tool]:
 # Koji agent dobija koje alate i koje MCP servere (samo čitanje)
 AGENTS: dict[str, dict] = {
     "director":       {"tools": ["kpi_history", "rotation_plan", "category_states", "read_notes", "save_note", "list_creatives", "action_status"], "shopify": False, "mcp": []},
-    "analyst":        {"tools": ["kpi_history", "category_states", "save_note", "read_notes"], "shopify": True, "record_kpi": True,
+    "analyst":        {"tools": ["kpi_history", "category_states", "save_note", "read_notes", "merchant_issues"], "shopify": True, "record_kpi": True,
                        "mcp": ["meta_ads", "klaviyo", "google_ads"]},
     "researcher":     {"tools": ["save_note", "read_notes"], "shopify": True, "mcp": [], "web_search": True},
     "copywriter":     {"tools": ["save_creative", "list_creatives", "read_notes", "kpi_history", "rotation_plan"], "shopify": True, "mcp": []},
@@ -218,7 +229,7 @@ AGENTS: dict[str, dict] = {
                        "shopify": False, "mcp": ["meta_ads", "google_ads"]},
     "email":          {"tools": ["list_creatives", "save_creative", "propose_action", "action_status", "read_notes"],
                        "shopify": True, "mcp": ["klaviyo"]},
-    "seo":            {"tools": ["save_creative", "list_creatives", "propose_action", "action_status", "read_notes"],
+    "seo":            {"tools": ["save_creative", "list_creatives", "propose_action", "action_status", "read_notes", "merchant_issues", "rotation_plan"],
                        "shopify": True, "mcp": []},
     "shop_support":   {"tools": ["propose_action", "action_status", "read_notes", "save_note"], "shopify": True, "mcp": []},
 }

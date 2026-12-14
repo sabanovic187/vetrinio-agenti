@@ -73,3 +73,7 @@ Roditelji i bake/djedovi, pokloni. Ističemo: šta dijete uči ili razvija, uzra
 Kupci 20–45 koji vježbaju kod kuće. Ističemo: vježba kod kuće, kompaktnost. Pravila: bez obećanja mršavljenja ili rezultata u X dana.
 ### Nakit
 Žene 18–45, pokloni. Ističemo: poklon, stil, materijal tačno kako piše u specifikaciji (pozlata nije zlato). Pravila: naušnice se ne vraćaju iz higijenskih razloga.
+
+## Kozmetika (14.12.2026)
+- Vlasnik je potvrdio da je usklađenost kozmetike s EU pravilima riješena. Kozmetiku normalno promovišemo, ali
+  tvrdnje (sastav, CPNP, rok trajanja, efekti) pišemo samo ako stoje u opisu proizvoda.

@@ -81,8 +81,8 @@ knowledge:
 skill_agents:
   seo:
     plugins: [claude-seo, claude-blog]
-    max_turns: 120
-    max_budget_usd: 6          # puni SEO audit pokreće više pod-agenata; radi ga jednom mjesečno
+    max_turns: 60
+    max_budget_usd: 2          # tvrda granica po pokretanju (bilo je 6 $; jutros smo potrošili Claude limit)
   visual:
     # Slike: 'openai' (koristi tvoje OpenAI kredite) ili 'gemini' (banana-claude skill)
     image_provider: openai

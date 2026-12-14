@@ -143,6 +143,32 @@ def seo_audit() -> dict:
     return {"brands": len(done)}
 
 
+def google_shopping() -> dict:
+    """Utorkom: SEO agent čita probleme iz Google Merchant Centera i predlaže ispravke u Shopifyju."""
+    if not _guard():
+        return {"skipped": "paused"}
+    from .tools import merchant
+    done = []
+    for brand in _active_brands():
+        try:
+            summary = merchant.issues(limit=1)
+        except merchant.MerchantError as e:
+            telegram.send(f"🛒 Google Shopping provjera preskočena: {telegram.esc(e)}", silent=True)
+            return {"skipped": str(e)}
+        text = build_agent("seo", brand, job="google_shopping").run(
+            "Sedmična provjera Google Shoppinga. Pozovi merchant_issues i iz rezultata: (1) za probleme koje rješava "
+            "bolji naslov ili opis proizvoda (title, description, nedostaje karakteristika) predloži JEDAN paket "
+            "shopify.update_product_seo s do 50 proizvoda, prvo iz kategorija na redu ove sedmice (rotation_plan); "
+            "naslov po formuli: šta je + ključna osobina + materijal/veličina/boja, do 150 znakova, samo činjenice iz "
+            "opisa; (2) probleme koje samo vlasnik može riješiti (GTIN, brend, porez, dostava, politike) nabroji "
+            "kratko s brojem pogođenih proizvoda. Vlasniku napiši sažetak u najviše 6 redova.")
+        done.append(f"Odobreno {summary['approved']}, odbijeno {summary['disapproved']}, na čekanju {summary['pending']} "
+                    f"od {summary['total']}.\n{telegram.md_to_html(telegram.esc(text))}")
+    if done:
+        telegram.send("<b>Google Shopping (sedmično)</b>\n\n" + "\n\n".join(done), silent=True)
+    return {"brands": len(done)}
+
+
 def social_due() -> dict:
     """Svakih 30 min: objavi zakazane objave kojima je došlo vrijeme."""
     if not _guard():
@@ -180,6 +206,7 @@ JOBS = {
     "approvals_digest": approvals_digest,
     "social_due": social_due,
     "seo_audit": seo_audit,
+    "google_shopping": google_shopping,
     "daily_report": daily_report,
     "ads_optimize": ads_optimize,
     "weekly_plan": weekly_plan,
