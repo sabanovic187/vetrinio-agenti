@@ -11,7 +11,7 @@
 - Oglasi: budžet 0 € dok media_buyer ne potvrdi praćenje; zatim mali test (prijedlog iznosa vlasniku).
 - Zaliha 0 na proizvodima je NORMALNA: dropshipping, Shopify ne prati inventar (tracked = false, prodaja dozvoljena i bez zalihe). Proizvodi su kupljivi; ne prijavljuj to kao problem.
 - Email (Klaviyo) još nije povezan: email agent priprema samo nacrte tokova i mejlova, bez prijedloga radnji.
-- Društvene mreže: Instagram https://www.instagram.com/vetrinio i TikTok https://www.tiktok.com/@vetrinio (otvoreni 11.12.2026, bez objava i pratilaca). Facebook stranica još nije napravljena. Objave idu samo uz odobrenje vlasnika.
+- Društvene mreže: Instagram https://www.instagram.com/vetrinio i TikTok https://www.tiktok.com/@vetrinio (otvoreni 11.12.2026, bez objava i pratilaca). Facebook stranica Vetrinio napravljena 14.12.2026 (Instagram povezan s njom). Meta developer nalog je privremeno blokiran, pa Instagram/Facebook objave vlasnik zakazuje ručno preko alata Vibiz (proba 1 mjesec, samo objavljivanje; sadržaj prave naši agenti). Objave idu samo uz odobrenje vlasnika.
 
 ## 1. Ko smo u jednoj rečenici
 Vetrinio je izlog pametno odabranih stvari za dom, porodicu i sebe: korisne, lijepe i povoljne, s dostavom širom EU.
