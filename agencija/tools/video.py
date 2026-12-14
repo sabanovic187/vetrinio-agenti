@@ -25,7 +25,10 @@ from . import shopify, social
 
 FAL = "https://queue.fal.run"
 SCENE_MODELS = ["fal-ai/nano-banana-pro/edit", "fal-ai/nano-banana/edit"]
-VIDEO_MODELS = [("bytedance/seedance-2.0/image-to-video", 1.6), ("fal-ai/veo3.1/fast/image-to-video", 1.2)]
+# (endpoint, USD po sekundi videa za 720p) – fal.ai cjenovnik, decembar 2026; 1080p je ~2,25x skuplje pa ga ne koristimo
+VIDEO_MODELS = [("bytedance/seedance-2.0/image-to-video", 0.31), ("fal-ai/veo3.1/fast/image-to-video", 0.40)]
+CLIP_SECONDS = 5
+RESOLUTION = "720p"
 SCENE_COST = 0.15
 W, H = 1080, 1920
 
@@ -49,15 +52,32 @@ def _month_key() -> str:
     return "fal_spend:" + dt.date.today().strftime("%Y-%m")
 
 
+def _day_key() -> str:
+    return "fal_spend_day:" + dt.date.today().isoformat()
+
+
 def spent_this_month() -> float:
     v = social.get_integration(_month_key()) or {}
     return float(v.get("usd", 0))
 
 
-def _add_spend(usd: float) -> None:
-    v = social.get_integration(_month_key()) or {"usd": 0, "videos": 0}
-    v["usd"] = round(float(v.get("usd", 0)) + usd, 2)
-    social.save_integration(_month_key(), v)
+def spent_today() -> float:
+    v = social.get_integration(_day_key()) or {}
+    return float(v.get("usd", 0))
+
+
+def clips_today() -> int:
+    v = social.get_integration(_day_key()) or {}
+    return int(v.get("clips", 0))
+
+
+def _add_spend(usd: float, clip: bool = False) -> None:
+    for key in (_month_key(), _day_key()):
+        v = social.get_integration(key) or {"usd": 0, "clips": 0}
+        v["usd"] = round(float(v.get("usd", 0)) + usd, 2)
+        if clip:
+            v["clips"] = int(v.get("clips", 0)) + 1
+        social.save_integration(key, v)
 
 
 def videos_today() -> int:
@@ -65,13 +85,25 @@ def videos_today() -> int:
     return int(row["n"])
 
 
-def check_budget(planned: float) -> None:
+def clip_cost(price_per_s: float) -> float:
+    return round(price_per_s * CLIP_SECONDS, 2)
+
+
+def check_budget(planned: float, *, clip: bool = False) -> None:
+    """Tvrdi limiti. Broje se SVI plaćeni pokušaji (i odbijeni), ne samo uspješni videi."""
     limit = float(config.env("VIDEO_MONTHLY_USD") or 40)
-    daily = int(config.env("VIDEO_DAILY_MAX") or 2)
+    daily_usd = float(config.env("VIDEO_DAILY_USD") or 6)
+    daily_videos = int(config.env("VIDEO_DAILY_MAX") or 2)
+    daily_clips = int(config.env("VIDEO_DAILY_CLIPS") or 4)
     if spent_this_month() + planned > limit:
         raise VideoError(f"Mjesečni limit za AI video ({limit:.0f} $) bi bio prekoračen; potrošeno {spent_this_month():.2f} $.")
-    if videos_today() >= daily:
-        raise VideoError(f"Dnevni limit ({daily} videa) je dostignut. Napravi video sutra.")
+    if spent_today() + planned > daily_usd:
+        raise VideoError(f"Dnevni limit za AI video ({daily_usd:.0f} $) bi bio prekoračen; danas potrošeno {spent_today():.2f} $. "
+                         "Napravi foto-objavu od pravih fotografija ili video sutra.")
+    if videos_today() >= daily_videos:
+        raise VideoError(f"Dnevni limit ({daily_videos} videa) je dostignut. Napravi video sutra.")
+    if clip and clips_today() >= daily_clips:
+        raise VideoError(f"Dnevni limit pokušaja ({daily_clips}) je dostignut, uključujući odbijene videe. Probaj sutra.")
 
 
 # --- fal.ai -----------------------------------------------------------------------
@@ -234,8 +266,9 @@ def make_scene(image_url: str, scene_prompt: str, pair: bool, c: httpx.Client, w
             args["image_urls" if "image_urls" in props else "image_url"] = [image_url] if "image_urls" in props else image_url
             if "aspect_ratio" in props and (ar := pick_enum(props["aspect_ratio"], ["9:16"])):
                 args["aspect_ratio"] = ar
-            res = fal_run(ep, {k: v for k, v in args.items() if k in props or k in ("prompt",)}, c)
+            check_budget(SCENE_COST)
             _add_spend(SCENE_COST)
+            res = fal_run(ep, {k: v for k, v in args.items() if k in props or k in ("prompt",)}, c)
             imgs = res.get("images") or []
             if not imgs:
                 continue
@@ -260,8 +293,8 @@ def make_clip(endpoint: str, scene_url: str, motion: str, pair: bool, c: httpx.C
               "Smooth, realistic motion, no text on screen.")
     args: dict = {"prompt": prompt}
     args[next((f for f in ("image_url", "start_image_url") if f in props), "image_url")] = scene_url
-    for field, wanted in (("aspect_ratio", ["9:16", "auto"]), ("duration", ["8s", "8", "6s", "6", "5s", "5"]),
-                          ("resolution", ["1080p", "720p"])):
+    for field, wanted in (("aspect_ratio", ["9:16", "auto"]), ("duration", [f"{CLIP_SECONDS}s", str(CLIP_SECONDS), "5s", "5", "6s", "6"]),
+                          ("resolution", [RESOLUTION, "720p", "768p"])):
         if field in props and (v := pick_enum(props[field], wanted)):
             args[field] = v
     if "generate_audio" in props:
@@ -325,9 +358,9 @@ def upload_video(brand: str, path: Path, c: httpx.Client) -> str | None:
 
 
 def produce(brand: str, product_id: str, scene_prompt: str, motion_prompt: str, *, client=None,
-            http: httpx.Client | None = None, max_attempts: int = 3) -> dict:
+            http: httpx.Client | None = None, max_attempts: int = 2) -> dict:
     """Cijeli proces za jedan proizvod. Vraća creative_id i putanju videa (za social.publish_post)."""
-    check_budget(SCENE_COST + VIDEO_MODELS[0][1])
+    check_budget(SCENE_COST + clip_cost(VIDEO_MODELS[0][1]), clip=True)
     product = shopify.get_product(brand, product_id)
     if not product:
         raise VideoError("Proizvod nije nađen.")
@@ -345,9 +378,9 @@ def produce(brand: str, product_id: str, scene_prompt: str, motion_prompt: str, 
             attempt += 1
             if attempt > max_attempts:
                 break
-            check_budget(price)
+            check_budget(clip_cost(price), clip=True)
+            _add_spend(clip_cost(price), clip=True)   # upisuje se PRIJE poziva: plaća se i ako ne uspije
             url = make_clip(endpoint, scene, motion_prompt, pair, c, details)
-            _add_spend(price)
             path = outdir / f"{product.get('handle', 'video')[:40]}-{uuid.uuid4().hex[:6]}.mp4"
             path.write_bytes(c.get(url).content)
             verdict = fidelity_check(original, path, pair, client, details)

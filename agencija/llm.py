@@ -37,6 +37,24 @@ def _block_to_dict(b) -> dict:
     return b.model_dump(exclude_none=True) if hasattr(b, "model_dump") else dict(b)
 
 
+def _cache_tail(messages: list[dict]) -> list[dict]:
+    """Označi zadnju poruku za keš, da se dosadašnji razgovor u sljedećem koraku čita iz keša."""
+    if not messages:
+        return messages
+    out = [dict(m) for m in messages]
+    last = out[-1]
+    content = last["content"]
+    if isinstance(content, str):
+        content = [{"type": "text", "text": content}]
+    content = [dict(b) for b in content]
+    for b in content:
+        b.pop("cache_control", None)
+    if content and content[-1].get("type") in ("text", "tool_result"):
+        content[-1]["cache_control"] = {"type": "ephemeral"}
+    last["content"] = content
+    return out
+
+
 class Agent:
     def __init__(self, name: str, brand: str | None, tools: list[Tool], *, job: str | None = None,
                  client=None, mcp: tuple[list, list] | None = None, model: str | None = None,
@@ -49,6 +67,8 @@ class Agent:
         self.recorder = recorder
         self.max_tokens = max_tokens
         self.server_tools: list[dict] = []   # npr. web_search, izvršava ga Anthropic
+        self._system_cache: str | None = None
+        self.budget_check: Callable[[], None] | None = None   # baca grešku ako je dnevni budžet potrošen
 
     def system_prompt(self) -> str:
         parts = [config.prompt(self.name)]
@@ -61,8 +81,14 @@ class Agent:
         return "\n\n".join(parts)
 
     def _create(self, messages: list[dict]):
-        kwargs = dict(model=self.model, max_tokens=self.max_tokens, system=self.system_prompt(), messages=messages)
+        # Keširanje: sistemski prompt (brend knjiga) i alati se ne mijenjaju između koraka, pa se
+        # od drugog koraka naplaćuju ~10% cijene umjesto pune.
+        system = [{"type": "text", "text": self._system_cache or self.system_prompt(), "cache_control": {"type": "ephemeral"}}]
+        self._system_cache = system[0]["text"]
+        kwargs = dict(model=self.model, max_tokens=self.max_tokens, system=system, messages=_cache_tail(messages))
         tools = [t.schema() for t in self.tools.values()] + self.server_tools
+        if tools:
+            tools[-1] = {**tools[-1], "cache_control": {"type": "ephemeral"}}
         if self.mcp_servers:
             return self.client.beta.messages.create(
                 **kwargs, tools=tools + self.mcp_toolsets, mcp_servers=self.mcp_servers, betas=[MCP_BETA])
@@ -72,10 +98,16 @@ class Agent:
         messages: list[dict] = [{"role": "user", "content": task}]
         usage = {"input_tokens": 0, "output_tokens": 0, "tool_calls": 0}
         final_text, status, error = "", "ok", None
+        if self.budget_check:
+            self.budget_check()
         try:
             for _ in range(max_turns):
                 resp = self._create(messages)
-                usage["input_tokens"] += getattr(resp.usage, "input_tokens", 0) or 0
+                u = resp.usage
+                # cijena u "ekvivalentu" običnih ulaznih tokena: upis u keš 1,25x, čitanje iz keša 0,1x
+                usage["input_tokens"] += int((getattr(u, "input_tokens", 0) or 0)
+                                             + 1.25 * (getattr(u, "cache_creation_input_tokens", 0) or 0)
+                                             + 0.1 * (getattr(u, "cache_read_input_tokens", 0) or 0))
                 usage["output_tokens"] += getattr(resp.usage, "output_tokens", 0) or 0
                 content = [_block_to_dict(b) for b in resp.content]
 

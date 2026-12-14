@@ -77,3 +77,22 @@ def test_pad_9x16_keeps_whole_photo():
     # sredina je proizvod (zeleno), ništa nije odrezano po širini
     r, g, _ = out.getpixel((5, 960))
     assert g > 150 and r < 80
+
+
+def test_budget_counts_failed_clips(monkeypatch):
+    store = {}
+    monkeypatch.setattr(video.social, "get_integration", lambda k: store.get(k))
+    monkeypatch.setattr(video.social, "save_integration", lambda k, v: store.__setitem__(k, v))
+    monkeypatch.setattr(video, "videos_today", lambda: 0)
+    monkeypatch.setenv("VIDEO_DAILY_USD", "6")
+    monkeypatch.setenv("VIDEO_DAILY_CLIPS", "4")
+    c = video.clip_cost(video.VIDEO_MODELS[0][1])
+    assert 1.0 < c < 2.0                      # 720p, 5 s ~ 1,55 $
+    for _ in range(3):                        # tri odbijena pokušaja se plaćaju
+        video.check_budget(c, clip=True)
+        video._add_spend(c, clip=True)
+    try:
+        video.check_budget(c, clip=True)      # četvrti bi prešao 6 $ dnevno
+        raise AssertionError("trebao je stati")
+    except video.VideoError as e:
+        assert "Dnevni limit" in str(e)

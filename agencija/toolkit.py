@@ -81,8 +81,9 @@ def common_tools(brand: str | None, agent: str, client) -> dict[str, Tool]:
                                      "WHERE brand = %s ORDER BY category", (brand,)) if brand else []),
         Tool("make_product_video",
              "Napravi AI video proizvoda (uspravni 9:16, 5-8 s) iz prave fotografije: scena -> video (Seedance 2.0, "
-             "rezerva Veo 3.1) -> automatska provjera da je proizvod isti. Traje par minuta i košta ~1-3 $; dnevni i "
-             "mjesečni limit se sami provjeravaju. 'scene' = gdje proizvod stoji (okruženje, svjetlo, raspoloženje), "
+             "rezerva Veo 3.1) -> automatska provjera da je proizvod isti. Traje par minuta i košta ~1,7-3,5 $ (i kad ne uspije). "
+             "Zovi ga NAJVIŠE JEDNOM po objavi: ako vrati grešku, NE pokušavaj ponovo s drugim proizvodom, nego napravi "
+             "foto-objavu. Dnevni i mjesečni limit se sami provjeravaju. 'scene' = gdje proizvod stoji (okruženje, svjetlo, raspoloženje), "
              "'motion' = pokret kamere/scene. Na engleskom. Vraća creative_id za social.publish_post.",
              _s({"product_id": STR, "scene": STR, "motion": STR}, ["product_id", "scene", "motion"]), make_product_video),
         Tool("save_note", "Sačuvaj bilješku (zaključak, istraživanje, naučena lekcija) u zajedničku memoriju.",
@@ -214,10 +215,62 @@ def _mark_live(agent: str, job: str | None, task: str | None) -> None:
         pass
 
 
+# USD po milion tokena (ulaz, izlaz). Konzervativno; može se prepisati u settings.yaml -> model_prices.
+DEFAULT_PRICES = {"opus": (5.0, 25.0), "sonnet": (3.0, 15.0), "haiku": (1.0, 5.0)}
+
+
+class BudgetExceeded(RuntimeError):
+    pass
+
+
+def _price(model: str) -> tuple[float, float]:
+    custom = config.settings().get("model_prices") or {}
+    if model in custom:
+        return tuple(custom[model])
+    for k, v in DEFAULT_PRICES.items():
+        if k in model:
+            return v
+    return DEFAULT_PRICES["opus"]
+
+
+def claude_spent_today() -> float:
+    total = 0.0
+    for r in db.query("SELECT model, coalesce(sum(input_tokens),0) AS i, coalesce(sum(output_tokens),0) AS o "
+                      "FROM agent_runs WHERE started_at >= current_date GROUP BY model"):
+        pi, po = _price(r["model"])
+        total += r["i"] / 1e6 * pi + r["o"] / 1e6 * po
+    return round(total, 2)
+
+
+_warned: set[str] = set()
+
+
+def check_claude_budget(agent: str) -> None:
+    """Tvrdi dnevni limit potrošnje na Claude API (CLAUDE_DAILY_USD, zadano 8 $). Direktor i podrška imaju rezervu."""
+    limit = float(config.env("CLAUDE_DAILY_USD") or 8)
+    reserve = 1.5 if agent in ("director", "support") else 1.0
+    spent = claude_spent_today()
+    if spent >= limit * reserve:
+        day = dt.date.today().isoformat()
+        if day not in _warned:
+            _warned.add(day)
+            try:
+                from . import telegram
+                telegram.send(f"⏸ Dnevni limit za Claude API ({limit:.0f} $) je potrošen ({spent:.2f} $). "
+                              "Agenti pauziraju do sutra. Limit mijenjaš sa CLAUDE_DAILY_USD u .env.")
+            except Exception:  # noqa: BLE001
+                pass
+        raise BudgetExceeded(f"Dnevni Claude budžet potrošen ({spent:.2f} $ od {limit:.0f} $); {agent} preskače ovo pokretanje.")
+
+
 def _tracked(agent_obj, agent: str, job: str | None):
     run = agent_obj.run
 
     def wrapped(task: str, *a, **kw):
+        try:
+            check_claude_budget(agent)
+        except BudgetExceeded as e:
+            return f"[Preskočeno] {e}"
         _mark_live(agent, job, task.strip().split("\n")[0])
         try:
             return run(task, *a, **kw)
@@ -243,6 +296,7 @@ def _build_agent(agent: str, brand: str | None, *, job: str | None = None, clien
     client = client or anthropic.Anthropic()
     a = Agent(agent, brand, agent_tools(agent, brand, client), job=job, client=client,
               mcp=mcp_remote.toolsets(spec["mcp"]), recorder=record_run)
+    a.budget_check = lambda: check_claude_budget(agent)
     if spec.get("web_search"):
         a.server_tools = config.settings().get("server_tools", [])
     return a
