@@ -5,6 +5,7 @@ Pokretanje na serveru:
     docker compose exec agents python scripts/povezi_drustvene.py tiktok
     docker compose exec agents python scripts/povezi_drustvene.py pinterest
     docker compose exec agents python scripts/povezi_drustvene.py google      (Merchant Center, samo čitanje)
+    docker compose exec agents python scripts/povezi_drustvene.py vibiz       (Vibiz, katalog i nacrti objava)
     docker compose exec agents python scripts/povezi_drustvene.py status
 
 Skripta ispiše link. Otvori ga u pregledniku, prijavi se na profil Vetrinio i dozvoli pristup.
@@ -139,8 +140,30 @@ def google() -> None:
           f"odbijeno {s['disapproved']}, na čekanju {s['pending']}).")
 
 
+def vibiz() -> None:
+    """Vibiz MCP: OAuth s PKCE. Preglednik te vrati na localhost (stranica se NEĆE otvoriti, to je u redu)."""
+    from agencija.tools import vibiz as vz
+    with httpx.Client(timeout=30) as c:
+        try:
+            login = vz.start_login(c)
+        except vz.VibizError as e:
+            sys.exit(str(e))
+        print("\n1) Otvori ovaj link, prijavi se u Vibiz i klikni Allow / Dozvoli:\n\n" + login["url"] + "\n")
+        print("   Preglednik će te poslati na http://localhost:8765/... i pokazati grešku 'ne može se otvoriti'.")
+        print("   To je normalno. Kopiraj CIJELU adresu iz trake preglednika.\n")
+        code = _code_from(input("2) Zalijepi adresu ovdje:\n> "), login["state"])
+        try:
+            vz.finish_login(c, login, code)
+        except vz.VibizError as e:
+            sys.exit(str(e))
+    with vz.Session() as s:
+        names = s.tools()
+    print(f"\nGOTOVO: Vibiz je povezan ({len(names)} alata dostupno).")
+    print("Sljedeće: docker compose exec agents python scripts/vibiz_sync.py --dry-run")
+
+
 def status() -> None:
-    for k in ("instagram", "tiktok", "pinterest", "google"):
+    for k in ("instagram", "tiktok", "pinterest", "google", "vibiz"):
         v = social.get_integration(k)
         if not v:
             print(f"{k}: nije povezan")
@@ -150,5 +173,5 @@ def status() -> None:
 
 
 if __name__ == "__main__":
-    {"instagram": instagram, "tiktok": tiktok, "pinterest": pinterest, "google": google, "status": status}.get(
+    {"instagram": instagram, "tiktok": tiktok, "pinterest": pinterest, "google": google, "vibiz": vibiz, "status": status}.get(
         (sys.argv[1:] or ["status"])[0], status)()

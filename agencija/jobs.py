@@ -169,6 +169,24 @@ def google_shopping() -> dict:
     return {"brands": len(done)}
 
 
+def vibiz_sync() -> dict:
+    """Nedjeljom: novi artikli i promijenjene cijene iz Shopify-a idu u Vibiz katalog."""
+    if not _guard():
+        return {"skipped": "paused"}
+    from .tools import shopify, vibiz
+    try:
+        st = vibiz.sync_catalog(shopify.catalog_for_vibiz(_active_brands()[0]))
+    except vibiz.VibizError as e:
+        telegram.send(f"🟣 Vibiz katalog preskočen: {telegram.esc(e)}", silent=True)
+        return {"skipped": str(e)}
+    msg = (f"Shopify {st['shopify']} artikala, u Vibizu povezano {st['matched']}, dodano {st['created']}, "
+           f"ispravljenih cijena {st['updated']}.")
+    if st["errors"]:
+        msg += f"\nGreške ({len(st['errors'])}): " + telegram.esc("; ".join(st["errors"][:3]))
+    telegram.send("<b>Vibiz katalog (sedmično)</b>\n" + msg, silent=True)
+    return st
+
+
 def social_due() -> dict:
     """Svakih 30 min: objavi zakazane objave kojima je došlo vrijeme."""
     if not _guard():
@@ -207,6 +225,7 @@ JOBS = {
     "social_due": social_due,
     "seo_audit": seo_audit,
     "google_shopping": google_shopping,
+    "vibiz_sync": vibiz_sync,
     "daily_report": daily_report,
     "ads_optimize": ads_optimize,
     "weekly_plan": weekly_plan,

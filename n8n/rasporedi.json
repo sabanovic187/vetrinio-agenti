@@ -506,6 +506,52 @@
      "timeout": 30000
     }
    }
+  },
+  {
+   "id": "t_vibiz",
+   "name": "Vibiz katalog (raspored)",
+   "type": "n8n-nodes-base.scheduleTrigger",
+   "typeVersion": 1.2,
+   "position": [
+    200,
+    2120
+   ],
+   "parameters": {
+    "rule": {
+     "interval": [
+      {
+       "field": "cronExpression",
+       "expression": "40 20 * * 0"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "h_vibiz",
+   "name": "Vibiz katalog (poziv)",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    480,
+    2120
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "http://agents:8000/jobs/vibiz_sync",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "x-agencija-token",
+       "value": "={{ $env.AGENCIJA_API_TOKEN }}"
+      }
+     ]
+    },
+    "options": {
+     "timeout": 30000
+    }
+   }
   }
  ],
  "connections": {
@@ -624,6 +670,17 @@
     [
      {
       "node": "Google Shopping (poziv)",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Vibiz katalog (raspored)": {
+   "main": [
+    [
+     {
+      "node": "Vibiz katalog (poziv)",
       "type": "main",
       "index": 0
      }

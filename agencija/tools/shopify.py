@@ -207,3 +207,41 @@ def create_discount_code(brand: str, *, title: str, code: str, percent: float, s
     if res["userErrors"]:
         raise ShopifyError(str(res["userErrors"]))
     return res["codeDiscountNode"]
+
+
+# --- Katalog za Vibiz (samo čitanje) ------------------------------------------------
+
+CATALOG_Q = """
+query($after: String) {
+  products(first: 100, after: $after, query: "status:active") {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      id title handle
+      priceRangeV2 { minVariantPrice { amount } maxVariantPrice { amount } }
+      featuredMedia { preview { image { url } } }
+      collections(first: 5) { nodes { handle title } }
+    }
+  }
+}"""
+
+CATEGORY_NAMES = {"baby": "Baby", "fashion": "Fashion", "cosmetics": "Cosmetics & beauty", "toys": "Toys",
+                  "home": "Home", "arts-crafts": "Arts & crafts", "electronics": "Electronics", "fitness": "Fitness",
+                  "jewellery": "Jewellery", "pets": "Pets"}
+
+
+def catalog_for_vibiz(brand: str) -> list[dict]:
+    """Svi aktivni proizvodi: id, naziv, handle, najniža/najviša cijena, glavna slika, kategorija."""
+    out, after = [], None
+    while True:
+        data = graphql(brand, CATALOG_Q, {"after": after})["products"]
+        for n in data["nodes"]:
+            img = (((n.get("featuredMedia") or {}).get("preview") or {}).get("image") or {}).get("url")
+            if not img:
+                continue
+            cat = next((CATEGORY_NAMES[c["handle"]] for c in n["collections"]["nodes"] if c["handle"] in CATEGORY_NAMES), None)
+            pr = n["priceRangeV2"]
+            out.append({"id": n["id"], "title": n["title"], "handle": n["handle"], "image": img, "category": cat,
+                        "price_min": pr["minVariantPrice"]["amount"], "price_max": pr["maxVariantPrice"]["amount"]})
+        if not data["pageInfo"]["hasNextPage"]:
+            return out
+        after = data["pageInfo"]["endCursor"]

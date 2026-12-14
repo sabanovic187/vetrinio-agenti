@@ -81,6 +81,13 @@ def common_tools(brand: str | None, agent: str, client) -> dict[str, Tool]:
         except merchant.MerchantError as e:
             return {"error": str(e)}
 
+    def vibiz_draft_post(platform: str, caption: str, media_urls: list | None = None):
+        from .tools import vibiz
+        try:
+            return vibiz.draft_post(platform, caption, media_urls or [])
+        except vibiz.VibizError as e:
+            return {"error": str(e)}
+
     def make_instagram_image(product_id: str, scene: str):
         from .tools import igimage, video
         try:
@@ -126,6 +133,13 @@ def common_tools(brand: str | None, agent: str, client) -> dict[str, Tool]:
              "Google Merchant Center: koliko je proizvoda odobreno/odbijeno/na čekanju, najčešći problemi i lista "
              "proizvoda s problemima (sa shopify_product_id). Samo čitanje.",
              _s({"limit": INT}), merchant_issues),
+        Tool("vibiz_draft_post",
+             "Ostavi NACRT objave u Vibiz kalendaru (Instagram/Facebook idu preko Vibiza). Ništa se ne objavljuje: "
+             "vlasnik pregleda i pritisne Post u Vibizu. platform: instagram | facebook | tiktok | pinterest. "
+             "caption = gotov tekst objave na engleskom s TAČNOM cijenom sa Shopify-a i linkom vetrinio.com/products/<handle>. "
+             "media_urls = prave slike proizvoda (iz get_product) ili URL kreative iz make_instagram_image.",
+             _s({"platform": STR, "caption": STR, "media_urls": {"type": "array", "items": STR}}, ["platform", "caption"]),
+             vibiz_draft_post),
         Tool("make_instagram_image",
              "INSTAGRAM format (~0,15-0,30 $): fotorealistična AI lifestyle slika proizvoda 4:5, napravljena iz više "
              "pravih fotografija, automatski provjerena da je proizvod isti, s Vetrinio trakom (logo + vetrinio.com). "
@@ -224,7 +238,7 @@ AGENTS: dict[str, dict] = {
     "researcher":     {"tools": ["save_note", "read_notes"], "shopify": True, "mcp": [], "web_search": True},
     "copywriter":     {"tools": ["save_creative", "list_creatives", "read_notes", "kpi_history", "rotation_plan"], "shopify": True, "mcp": []},
     "visual":         {"tools": ["save_creative", "list_creatives", "read_notes", "rotation_plan", "make_product_video", "make_product_slideshow", "make_instagram_image", "inspect_product_images"], "shopify": True, "mcp": []},
-    "social":         {"tools": ["rotation_plan", "list_creatives", "make_product_video", "make_product_slideshow", "make_instagram_image", "inspect_product_images", "propose_action", "action_status", "read_notes", "save_note"], "shopify": True, "mcp": []},
+    "social":         {"tools": ["vibiz_draft_post", "rotation_plan", "list_creatives", "make_product_video", "make_product_slideshow", "make_instagram_image", "inspect_product_images", "propose_action", "action_status", "read_notes", "save_note"], "shopify": True, "mcp": []},
     "media_buyer":    {"tools": ["kpi_history", "rotation_plan", "category_states", "list_creatives", "propose_action", "action_status", "read_notes", "save_note"],
                        "shopify": False, "mcp": ["meta_ads", "google_ads"]},
     "email":          {"tools": ["list_creatives", "save_creative", "propose_action", "action_status", "read_notes"],
