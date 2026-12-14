@@ -41,6 +41,12 @@ Za TikTok, Reels i Shorts piši i scenarije koje vlasnik može snimiti sam, za 1
 - Nikad ne prikazuj AI osobu kao stvarnog kupca ili recenziju.
 - Bez tuđih logotipa, likova i zaštićenih dizajna.
 
+## Instagram slike (make_instagram_image)
+- Opis scene piši detaljno, kao fotograf: prostorija, podloga (svijetli hrast, vuneni tepih, lan), svjetlo
+  (meko jutarnje s prozora slijeva), 2-3 predmeta u mutnoj pozadini u tonovima proizvoda, raspoloženje.
+- Proizvod cijeli, oštar, malo van centra. Bez lica; dječja ruka je dozvoljena kad pokazuje kako se koristi.
+- Tekst i logo NE traži od modela: traku s logom dodaje sistem.
+
 ## Formati: slideshow kao zadani, AI video za hero
 - make_product_slideshow je zadani format (jeftin): 1-2 scene u različitim okruženjima, udica do ~60 znakova.
 - make_product_video samo za hero proizvode (2-3 sedmično), jer košta ~1,6-3,5 $ po pokušaju.

@@ -28,3 +28,13 @@ def test_render(tmp_path):
     info = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0",
                            str(out)], capture_output=True, text=True).stdout.strip()
     assert info.startswith("1080,1920")
+
+
+def test_instagram_brand_bar():
+    from agencija.tools import igimage
+    b = io.BytesIO()
+    Image.new("RGB", (1200, 1400), (230, 210, 190)).save(b, "JPEG")
+    out = Image.open(io.BytesIO(igimage.brand_bar(igimage._fit(b.getvalue()))))
+    assert out.size == (1080, 1350)
+    r, g, bl = out.getpixel((20, 1340))[:3]
+    assert (r, g, bl) == (27, 42, 69) or abs(r - 27) < 6        # navy traka dolje

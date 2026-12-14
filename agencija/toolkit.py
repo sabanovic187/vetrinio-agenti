@@ -74,6 +74,13 @@ def common_tools(brand: str | None, agent: str, client) -> dict[str, Tool]:
         except Exception as e:  # noqa: BLE001
             return {"error": f"Pregled slika nije uspio: {e}"}
 
+    def make_instagram_image(product_id: str, scene: str):
+        from .tools import igimage, video
+        try:
+            return igimage.produce(brand, product_id, scene, client=client)
+        except video.VideoError as e:
+            return {"error": str(e)}
+
     def make_product_slideshow(product_id: str, scenes: list, hook: str):
         from .tools import slideshow, video
         try:
@@ -108,6 +115,13 @@ def common_tools(brand: str | None, agent: str, client) -> dict[str, Tool]:
              "prikazuje li stvari kojih nema u opisu, i da li je upotrebljiva za objavu. Vraća usable_urls. "
              "OBAVEZNO prije svake foto-objave: u objavu stavi samo slike iz usable_urls.",
              _s({"product_id": STR}, ["product_id"]), inspect_product_images),
+        Tool("make_instagram_image",
+             "INSTAGRAM format (~0,15-0,30 $): fotorealistična AI lifestyle slika proizvoda 4:5, napravljena iz više "
+             "pravih fotografija, automatski provjerena da je proizvod isti, s Vetrinio trakom (logo + vetrinio.com). "
+             "'scene' = detaljan opis okruženja na engleskom: prostorija, podloga, svjetlo, doba dana, 2-3 predmeta "
+             "u mutnoj pozadini u tonovima proizvoda, raspoloženje; opcionalno dječja ruka bez lica. "
+             "Vraća creative_id za Instagram objavu (oznaka AI se dodaje u opis automatski).",
+             _s({"product_id": STR, "scene": STR}, ["product_id", "scene"]), make_instagram_image),
         Tool("make_product_slideshow",
              "JEFTIN video (~0,15-0,60 $): 1-2 AI scene proizvoda (svaka automatski provjerena da je proizvod isti) "
              "složene u uspravni MP4 od ~8 s s blagim pokretom, udicom napisanom na ekranu i završnom karticom "
@@ -198,8 +212,8 @@ AGENTS: dict[str, dict] = {
                        "mcp": ["meta_ads", "klaviyo", "google_ads"]},
     "researcher":     {"tools": ["save_note", "read_notes"], "shopify": True, "mcp": [], "web_search": True},
     "copywriter":     {"tools": ["save_creative", "list_creatives", "read_notes", "kpi_history", "rotation_plan"], "shopify": True, "mcp": []},
-    "visual":         {"tools": ["save_creative", "list_creatives", "read_notes", "rotation_plan", "make_product_video", "make_product_slideshow", "inspect_product_images"], "shopify": True, "mcp": []},
-    "social":         {"tools": ["rotation_plan", "list_creatives", "make_product_video", "make_product_slideshow", "inspect_product_images", "propose_action", "action_status", "read_notes", "save_note"], "shopify": True, "mcp": []},
+    "visual":         {"tools": ["save_creative", "list_creatives", "read_notes", "rotation_plan", "make_product_video", "make_product_slideshow", "make_instagram_image", "inspect_product_images"], "shopify": True, "mcp": []},
+    "social":         {"tools": ["rotation_plan", "list_creatives", "make_product_video", "make_product_slideshow", "make_instagram_image", "inspect_product_images", "propose_action", "action_status", "read_notes", "save_note"], "shopify": True, "mcp": []},
     "media_buyer":    {"tools": ["kpi_history", "rotation_plan", "category_states", "list_creatives", "propose_action", "action_status", "read_notes", "save_note"],
                        "shopify": False, "mcp": ["meta_ads", "google_ads"]},
     "email":          {"tools": ["list_creatives", "save_creative", "propose_action", "action_status", "read_notes"],

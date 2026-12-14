@@ -402,7 +402,23 @@ def scheduled_in_future(payload: dict, now: dt.datetime | None = None) -> bool:
     return when > (now or dt.datetime.now(dt.timezone.utc)) + dt.timedelta(minutes=5)
 
 
+AI_LABEL = "Image created with AI."
+
+
+def _with_ai_label(brand: str, payload: dict) -> dict:
+    """Ako objava koristi AI sliku/video, opis dobija oznaku (naši uslovi korištenja i AI Act)."""
+    ids = payload.get("creative_ids") or []
+    if not ids or AI_LABEL.lower() in (payload.get("text") or "").lower():
+        return payload
+    rows = db.query("SELECT meta FROM creatives WHERE id = ANY(%s)", (list(ids),))
+    ai = any((r["meta"] or {}).get("ai_generated") or (r["meta"] or {}).get("model") for r in rows)
+    if not ai:
+        return payload
+    return {**payload, "text": ((payload.get("text") or "").rstrip() + "\n" + AI_LABEL).strip()}
+
+
 def publish(brand: str, payload: dict) -> dict:
+    payload = _with_ai_label(brand, payload)
     platforms = payload.get("platforms") or [payload.get("platform")]
     results, errors = [], []
     for p in platforms:
