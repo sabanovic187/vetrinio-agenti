@@ -381,7 +381,7 @@ function cycleBubbles(){
 }
 // papers flying
 function fly(from,to,color){
-  const a=A.find(x=>x.id===from),b=A.find(x=>x.id===to);
+  const a=ag(from),b=ag(to);if(a===b)return;
   const g=document.createElementNS(ns,'g');
   g.innerHTML=`<rect x="-8" y="-10" width="16" height="20" rx="2" fill="#fff" stroke="${color}" stroke-width="2"/><path d="M-4 -4h8M-4 1h8M-4 6h5" stroke="#c0c6cf" stroke-width="1.5"/>`;
   $('papers').appendChild(g);
@@ -415,13 +415,15 @@ function render(){
   $('approvals').innerHTML=D.approvals.length?D.approvals.map(p=>`<div class="ap">${p.image?`<img src="${esc(p.image+(p.image.includes('?')?'&':'?')+'width=200')}" alt="">`:`<div class="thumb" style="background:${ag(p.agent).c}">${esc(tlabel(p.type))}</div>`}<div><b>#${p.id} ${esc(p.title)}</b><p>${esc(p.reason)} · ${esc(nm(p.agent))}${p.platforms&&p.platforms.length?' · '+esc(p.platforms.join(', ')):''} · ${ago(p.t)}</p><div class="btns"><button class="ok" data-ok="${p.id}">Odobri</button><button data-no="${p.id}">Odbij</button></div></div></div>`).join(''):'<div class="empty">Ništa ne čeka. Agenti rade dalje.</div>';
   $('feed').innerHTML=D.feed.length?D.feed.map(f=>`<li><span class="dot" style="background:${ag(f.agent).c}">${ini(nm(f.agent))}</span><span><b>${esc(nm(f.agent))}</b> ${esc(f.text)}<time>${ago(f.t)}</time></span></li>`).join(''):'<li>Još nema aktivnosti.</li>';
   // flights for new events
-  D.feed.slice().reverse().forEach(f=>{const key=f.kind+':'+(f.id||'')+':'+f.t;if(known.has(key))return;known.add(key);if(first)return;
+  D.feed.slice().reverse().forEach(f=>{try{flyFor(f)}catch(e){console.error(e)}});
+  first=false;
+  detail(sel);
+}
+function flyFor(f){{const key=f.kind+':'+(f.id||'')+':'+f.t;if(known.has(key))return;known.add(key);if(first)return;
     if(f.kind==='task'&&f.from&&f.from!==f.agent)fly(ag(f.from).id,f.agent,ag(f.from).c);
     else if(f.kind==='proposed')fly(f.agent,'kontrolor',ag(f.agent).c);
     else if(f.kind==='decided')fly('kontrolor',f.agent,f.ok?'#4ade80':'#FF6B4A');
-    else if(f.kind==='run'&&f.agent!=='director')fly(f.agent,'director',ag(f.agent).c);});
-  first=false;
-  detail(sel);
+    else if(f.kind==='run'&&f.agent!=='director')fly(f.agent,'director',ag(f.agent).c);}
 }
 function detail(id){
   sel=id;const a=ag(id),g=D&&D.agents[id];if(!g)return;
