@@ -102,3 +102,46 @@ def test_billing_formats():
     assert vibiz.billing(BillSession({"text": "Billing for x: 211.91 credits, Pro plan. Not enough..."})) == {"credits": 211.91, "plan": "Pro"}
     assert vibiz.billing(BillSession({"ok": True, "billing": {"creditBalance": 50, "planName": "Pro"}})) == {"credits": 50.0, "plan": "Pro"}
     assert vibiz.billing(BillSession({"text": "nešto drugo"}))["credits"] is None
+
+
+def test_draft_from_payload_pinterest_gets_title_and_link(monkeypatch):
+    from agencija.tools import social
+    monkeypatch.setattr(social, "_with_ai_label", lambda b, p: p)
+    monkeypatch.setattr(social, "resolve_videos", lambda b, p: [])
+    monkeypatch.setattr(social, "resolve_images", lambda b, p: ["https://cdn.shopify.com/a.webp"])
+    monkeypatch.setattr(social, "public_url", lambda b, r: r)
+    sent = {}
+
+    class S:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def call(self, tool, args):
+            sent.update(args)
+            return {"ok": True}
+
+    monkeypatch.setattr(vibiz, "Session", S)
+    res = vibiz.draft_from_payload("store", {"platforms": ["instagram", "pinterest"], "text": "Hook line. From 4.60 EUR",
+                                             "hashtags": ["gift"], "title": "Felt Counting Board",
+                                             "link": "https://vetrinio.com/products/x"})
+    assert res["status"] == "draft_in_vibiz"
+    ig, pin = sent["drafts"]
+    assert ig["platform"] == "instagram" and "#gift" in ig["caption"] and ig["mediaUrls"] == ["https://cdn.shopify.com/a.webp"]
+    assert pin["caption"].startswith("Felt Counting Board") and pin["caption"].endswith("https://vetrinio.com/products/x")
+
+
+def test_draft_rejects_unknown_platform():
+    with pytest.raises(vibiz.VibizError):
+        vibiz.draft_from_payload("store", {"platforms": ["myspace"], "text": "x"})
+
+
+def test_publish_post_redirected_to_vibiz(monkeypatch):
+    from agencija import actions
+    monkeypatch.setattr(actions, "_via_vibiz", lambda: True)
+    monkeypatch.setattr(actions.config, "brand", lambda b: {})
+    monkeypatch.setattr(actions.config, "policy", lambda: {"action_types": {"social.publish_post": {"channel": "social"}}})
+    r = actions.propose("store", "social", "social.publish_post", {}, "x")
+    assert r["status"] == "use_vibiz" and "vibiz_draft_post" in r["note"]

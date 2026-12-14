@@ -81,11 +81,14 @@ def common_tools(brand: str | None, agent: str, client) -> dict[str, Tool]:
         except merchant.MerchantError as e:
             return {"error": str(e)}
 
-    def vibiz_draft_post(platform: str, caption: str, media_urls: list | None = None):
-        from .tools import vibiz
+    def vibiz_draft_post(platforms: list, text: str, hashtags: list | None = None, images: list | None = None,
+                         creative_ids: list | None = None, title: str | None = None, link: str | None = None):
+        from .tools import social, vibiz
         try:
-            return vibiz.draft_post(platform, caption, media_urls or [])
-        except vibiz.VibizError as e:
+            return vibiz.draft_from_payload(brand, {"platforms": platforms, "text": text, "hashtags": hashtags or [],
+                                                    "images": images or [], "creative_ids": creative_ids or [],
+                                                    "title": title, "link": link})
+        except (vibiz.VibizError, social.SocialError) as e:
             return {"error": str(e)}
 
     def make_instagram_image(product_id: str, scene: str):
@@ -134,11 +137,15 @@ def common_tools(brand: str | None, agent: str, client) -> dict[str, Tool]:
              "proizvoda s problemima (sa shopify_product_id). Samo čitanje.",
              _s({"limit": INT}), merchant_issues),
         Tool("vibiz_draft_post",
-             "Ostavi NACRT objave u Vibiz kalendaru (Instagram/Facebook idu preko Vibiza). Ništa se ne objavljuje: "
-             "vlasnik pregleda i pritisne Post u Vibizu. platform: instagram | facebook | tiktok | pinterest. "
-             "caption = gotov tekst objave na engleskom s TAČNOM cijenom sa Shopify-a i linkom vetrinio.com/products/<handle>. "
-             "media_urls = prave slike proizvoda (iz get_product) ili URL kreative iz make_instagram_image.",
-             _s({"platform": STR, "caption": STR, "media_urls": {"type": "array", "items": STR}}, ["platform", "caption"]),
+             "JEDINI način objavljivanja na društvene mreže (Instagram, Facebook, TikTok, Pinterest): ostavlja NACRT "
+             "u Vibiz kalendaru, vlasnik ga pregleda i objavi u Vibizu. Ništa ne izlazi bez njega. "
+             "platforms: lista od instagram|facebook|tiktok|pinterest (jedan proizvod, ista kreativa). "
+             "text: opis na engleskom, udica u prvom redu, TAČNA cijena sa Shopify-a ('from X EUR' za varijante). "
+             "images: URL-ovi sa cdn.shopify.com ili putanje AI slika; ILI creative_ids kreativa (slike ili video). "
+             "Za pinterest obavezno title (do 100 znakova, ključne riječi) i link https://vetrinio.com/products/<handle>.",
+             _s({"platforms": {"type": "array", "items": STR}, "text": STR, "hashtags": {"type": "array", "items": STR},
+                 "images": {"type": "array", "items": STR}, "creative_ids": {"type": "array", "items": INT},
+                 "title": STR, "link": STR}, ["platforms", "text"]),
              vibiz_draft_post),
         Tool("make_instagram_image",
              "INSTAGRAM format (~0,15-0,30 $): fotorealistična AI lifestyle slika proizvoda 4:5, napravljena iz više "

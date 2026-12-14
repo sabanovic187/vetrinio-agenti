@@ -388,3 +388,36 @@ def posts(s: Session, status: str, limit: int = 20) -> list[dict]:
         out.append({"id": p.get("id"), "text": (p.get("content") or "")[:140], "status": p.get("status", status),
                     "platforms": p.get("platforms") or [], "when": when})
     return out
+
+
+PLATFORMS = ("instagram", "facebook", "tiktok", "pinterest")
+
+
+def draft_from_payload(brand: str, payload: dict) -> dict:
+    """Pravi Vibiz nacrte iz istog payload-a koji je ranije išao u social.publish_post.
+
+    payload: platforms, text, hashtags, images | creative_ids, link (za Pinterest), title.
+    Mediji (Shopify CDN slike, AI slike i videi iz media foldera) dobijaju javni URL preko Shopify Files.
+    """
+    from . import social
+    platforms = [p.lower() for p in (payload.get("platforms") or [payload.get("platform")]) if p]
+    bad = [p for p in platforms if p not in PLATFORMS]
+    if not platforms or bad:
+        raise VibizError(f"platforms mora biti iz {', '.join(PLATFORMS)} (dobio {platforms}).")
+    payload = social._with_ai_label(brand, payload)
+    text = social.caption(payload, 2200)
+    media: list[str] = [social.upload_video_to_shopify(brand, v) for v in social.resolve_videos(brand, payload)[:1]]
+    if not media:
+        media = [social.public_url(brand, r) for r in social.resolve_images(brand, payload)]
+    drafts = []
+    for p in platforms:
+        cap = text
+        if p == "pinterest":
+            head = (payload.get("title") or "").strip()
+            link = (payload.get("link") or "").strip()
+            cap = "\n".join(x for x in (head, text, link) if x)[:500]
+        drafts.append({"platform": p, "caption": cap, "mediaUrls": media})
+    with Session() as s:
+        res = s.call("vibiz_draft_post", {"drafts": drafts})
+    return {"status": "draft_in_vibiz", "platforms": platforms, "media": len(media),
+            "note": "Nacrt je u Vibiz kalendaru; vlasnik ga pregleda i objavi u Vibizu.", "vibiz": res}

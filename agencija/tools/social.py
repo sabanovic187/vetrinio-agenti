@@ -90,6 +90,42 @@ FILE_CREATE_Q = """mutation($files: [FileCreateInput!]!) {
   fileCreate(files: $files) { files { id fileStatus } userErrors { field message } }
 }"""
 FILE_Q = """query($id: ID!) { node(id: $id) { ... on MediaImage { fileStatus image { url } } } }"""
+VIDEO_Q = """query($id: ID!) { node(id: $id) { ... on Video { fileStatus sources { url mimeType } } } }"""
+
+
+def upload_video_to_shopify(brand: str, path: Path, *, wait_s: float = 180) -> str:
+    """Diže lokalni MP4 iz media foldera u Shopify Files i vraća javni URL (za Vibiz nacrte)."""
+    p = path.resolve()
+    if MEDIA_DIR.resolve() not in p.parents or not p.exists():
+        raise SocialError("Video mora biti u media folderu.")
+    raw = p.read_bytes()
+    data = shopify.graphql(brand, STAGED_Q, {"input": [{
+        "resource": "VIDEO", "filename": p.name, "mimeType": "video/mp4", "httpMethod": "POST",
+        "fileSize": str(len(raw))}]})["stagedUploadsCreate"]
+    if data["userErrors"]:
+        raise SocialError(f"Shopify upload: {data['userErrors']}")
+    t = data["stagedTargets"][0]
+    with httpx.Client(timeout=300) as c:
+        r = c.post(t["url"], data={x["name"]: x["value"] for x in t["parameters"]},
+                   files={"file": (p.name, raw, "video/mp4")})
+    if r.status_code >= 400:
+        raise SocialError(f"Shopify upload {r.status_code}: {r.text[:300]}")
+    created = shopify.graphql(brand, FILE_CREATE_Q, {"files": [{
+        "originalSource": t["resourceUrl"], "contentType": "VIDEO", "alt": "Vetrinio social"}]})["fileCreate"]
+    if created["userErrors"]:
+        raise SocialError(f"Shopify fileCreate: {created['userErrors']}")
+    fid = created["files"][0]["id"]
+    deadline = _now() + wait_s
+    while _now() < deadline:
+        node = shopify.graphql(brand, VIDEO_Q, {"id": fid})["node"] or {}
+        if node.get("fileStatus") == "READY":
+            mp4 = [x["url"] for x in node.get("sources") or [] if "mp4" in (x.get("mimeType") or "")]
+            if mp4:
+                return mp4[0]
+        if node.get("fileStatus") == "FAILED":
+            raise SocialError("Shopify nije mogao obraditi video.")
+        time.sleep(3)
+    raise SocialError("Shopify obrada videa traje predugo; pokušaj ponovo.")
 
 
 def upload_to_shopify(brand: str, path: Path, *, client: httpx.Client | None = None, wait_s: float = 60) -> str:

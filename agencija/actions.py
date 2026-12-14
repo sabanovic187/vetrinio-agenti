@@ -116,6 +116,14 @@ def product_facts(brand: str, payload: dict) -> str:
     return "\n\n".join(out)
 
 
+def _via_vibiz() -> bool:
+    """Društvene mreže idu preko Vibiza kad je povezan (SOCIAL_VIA_VIBIZ=0 vraća stari put)."""
+    if (config.env("SOCIAL_VIA_VIBIZ") or "1") == "0":
+        return False
+    from .tools import social
+    return bool(social.get_integration("vibiz"))
+
+
 def propose(brand: str, agent: str, action_type: str, payload: dict, reason: str, *, client=None) -> dict:
     brand_cfg = config.brand(brand)
     pol = config.policy()
@@ -124,6 +132,10 @@ def propose(brand: str, agent: str, action_type: str, payload: dict, reason: str
         return {"action_id": None, "status": "unknown_type",
                 "note": f"Tip radnje '{action_type}' ne postoji. Dozvoljeni: {', '.join(sorted(pol.get('action_types', {})))}. "
                         "Provjere i čitanje podataka nisu radnje: uradi ih sam alatima za čitanje ili sačuvaj bilješku."}
+    if action_type == "social.publish_post" and _via_vibiz():
+        return {"action_id": None, "status": "use_vibiz",
+                "note": "Objave sada idu SAMO preko Vibiza (odluka vlasnika 14.12.). Pozovi vibiz_draft_post s istim "
+                        "platforms, text, hashtags, images/creative_ids, title i link; vlasnik objavljuje u Vibizu."}
     req = (pol.get("channels", {}).get(spec.get("channel", "")) or {}).get("requires")
     if req and not config.env(req):
         return {"action_id": None, "status": "not_connected",
