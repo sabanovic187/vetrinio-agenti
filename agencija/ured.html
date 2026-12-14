@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vetrinio agencija</title>
 <meta name="robots" content="noindex,nofollow">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#1B2A41">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Agencija">
 <meta name="claude:search" content="An animated top-down office for an AI marketing agency, where each AI agent sits at a desk, types while working, walks to the coffee corner when idle and passes papers to colleagues. Click an agent to see its current task, recent work and cost. A wall board shows daily figures and a tray holds posts waiting for approval. Like a live mission-control or pixel office dashboard.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -32,8 +38,9 @@ button{font:inherit;color:inherit}
 @keyframes pulse{50%{box-shadow:0 0 0 8px #4ade8000}}
 .clock{margin-left:auto;font:600 15px Inter;color:#cfd6e2}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:1px;background:#ffffff22;border-top:1px solid #ffffff22}
-.kpis div{background:var(--navy);padding:12px max(4vw,16px) 14px}
-.kpis b{display:block;font:700 26px "Inter Tight";color:#fff}
+.kpis div{background:var(--navy);padding:12px 20px 14px}
+.kpis div:first-child{padding-left:max(4vw,16px)}
+.kpis b{display:block;font:700 26px "Inter Tight";color:#fff;white-space:nowrap}
 .kpis small{color:#aeb8c8;font-size:13px}
 .kpis b.c{color:var(--coral)}
 .demo{font-size:13px;color:#aeb8c8;padding:6px max(4vw,16px) 10px;background:var(--navy)}
@@ -50,6 +57,7 @@ button{font:inherit;color:inherit}
 #login button.sec{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
 #lmsg{min-height:22px;color:var(--coral);font-size:14px;margin-top:10px}
 .paused{background:#FF6B4A;color:#fff;font-weight:600}
+.outb.inst{border-color:var(--coral);color:#fff;background:#FF6B4A22}
 .ap img{width:56px;height:70px;object-fit:cover;border-radius:8px;flex:none}
 </style>
 <div id="login"><form id="lform">
@@ -63,7 +71,7 @@ button{font:inherit;color:inherit}
 <header class="top">
   <div class="band">
     <h1>Vetrinio <span>agencija</span></h1>
-    <span class="live" id="live"><i></i>Uživo · 11 agenata</span><button id="out" class="outb">Odjava</button>
+    <span class="live" id="live"><i></i>Uživo · 11 agenata</span><button id="install" class="outb inst" hidden>⤓ Instaliraj na desktop</button><button id="out" class="outb">Odjava</button>
     <span class="clock" id="clock"></span>
   </div>
   <div class="kpis" id="kpis"></div>
@@ -166,6 +174,76 @@ button{font:inherit;color:inherit}
   <div class="card" id="detail" aria-live="polite"></div>
 </aside>
 </main>
+
+<style>
+.ops{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr);gap:20px;padding-bottom:20px;align-items:start}
+@media(max-width:1180px){.ops{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.ops .sched{grid-column:1/-1;grid-row:1}}
+@media(max-width:760px){.ops{grid-template-columns:minmax(0,1fr)}}
+.ops h2{font-size:22px;margin-bottom:2px}
+.sub{color:var(--mut);font-size:13px;margin:0 0 12px}
+.meter{margin:14px 0 4px}
+.meter .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px}
+.meter .row b{font:700 20px "Inter Tight"}
+.meter .row span{color:var(--mut);font-size:13px}
+.meter .bar{height:8px}
+.meter .bar i.ok{background:#22c55e}.meter .bar i.warn{background:#f59e0b}.meter .bar i.bad{background:var(--coral)}
+.svc{display:flex;align-items:center;gap:8px;font:600 13px Inter;letter-spacing:.02em;text-transform:uppercase;color:var(--mut);margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.svc:first-of-type{border-top:0;padding-top:0;margin-top:6px}
+.svc i{width:8px;height:8px;border-radius:50%}
+.spark{display:block;width:100%;height:56px;margin-top:10px}
+.spark rect{fill:var(--line)}.spark rect.today{fill:var(--coral)}
+.spark-l{display:flex;justify-content:space-between;color:var(--mut);font-size:12px;margin-top:2px}
+.toplist{list-style:none;margin:10px 0 0;padding:0;font-size:14px}
+.toplist li{display:flex;justify-content:space-between;padding:5px 0;border-top:1px dashed var(--line)}
+.toplist li span:last-child{font-variant-numeric:tabular-nums;color:var(--mut)}
+.credits{display:flex;align-items:baseline;gap:8px;margin-top:8px}
+.credits b{font:700 34px "Inter Tight";color:#7c5cff}
+.credits span{color:var(--mut);font-size:14px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
+.tabs button{border:1px solid var(--line);background:var(--bg);border-radius:99px;padding:5px 12px;font-size:13px;font-weight:600;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:#fff}
+.days{max-height:560px;overflow:auto;margin-right:-8px;padding-right:8px}
+.day h3{font-size:14px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:16px 0 6px;font-family:Inter;font-weight:600}
+.day:first-child h3{margin-top:4px}
+.ev{display:grid;grid-template-columns:48px minmax(0,1fr);gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+.ev time{font:600 14px Inter;font-variant-numeric:tabular-nums;padding-top:1px}
+.ev .t{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ev p{margin:3px 0 0;color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--bg);border:1px solid var(--line);white-space:nowrap}
+.chip.vz{background:#7c5cff1a;border-color:#7c5cff55;color:#6a4be0}
+.chip.ag{background:#FF6B4A1a;border-color:#FF6B4A55;color:#d9502f}
+.chip.job{color:var(--mut)}
+.chip.wait{background:#f59e0b22;border-color:#f59e0b66;color:#b45309}
+@media(prefers-color-scheme:dark){.chip.vz{color:#b3a2ff}.chip.ag{color:#ff9a82}.chip.wait{color:#fbbf24}}
+.nodate{margin-top:16px;padding:12px 14px;border-radius:12px;background:var(--bg);font-size:14px}
+.nodate b{display:block;margin-bottom:4px}
+.nodate ul{margin:6px 0 0;padding-left:18px;color:var(--mut);font-size:13px}
+.conn{list-style:none;margin:8px 0 0;padding:0}
+.conn li{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+.conn li:first-child{border-top:0}
+.conn i{width:10px;height:10px;border-radius:50%;flex:none}
+.conn span{margin-left:auto;color:var(--mut);font-size:13px;text-align:right}
+.sale{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.sale b{display:block;font:700 24px "Inter Tight"}
+.sale small{color:var(--mut);font-size:13px}
+.stack{display:flex;flex-direction:column;gap:20px}
+.err{color:var(--coral);font-size:13px}
+a.lk{color:inherit;font-weight:600}
+</style>
+<section class="band ops" aria-label="Novac, raspored i veze">
+  <div class="card" id="spend"><h2>Potrošnja</h2><p class="sub">Učitavam…</p></div>
+  <div class="card sched">
+    <h2>Raspored</h2><p class="sub">Sljedećih 7 dana: objave i poslovi agencije</p>
+    <div class="tabs" role="group" aria-label="Filter rasporeda">
+      <button data-f="all" aria-pressed="true">Sve</button><button data-f="post" aria-pressed="false">Objave</button><button data-f="job" aria-pressed="false">Poslovi agenata</button>
+    </div>
+    <div class="days" id="days"><p class="sub">Učitavam…</p></div>
+  </div>
+  <div class="stack">
+    <div class="card" id="sales"><h2>Prodaja</h2><p class="sub">Učitavam…</p></div>
+    <div class="card" id="conns"><h2>Veze</h2><p class="sub">Učitavam…</p></div>
+  </div>
+</section>
 
 <style>
 .lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;padding-bottom:40px}
@@ -330,7 +408,7 @@ function render(){
   A.forEach(x=>{st[x.id].s=a[x.id]?a[x.id].status:'idle';place(x)});
   cycleBubbles();
   const k=D.kpi,work=A.filter(x=>st[x.id].s==='working').length;
-  $('kpis').innerHTML=[[work+' / 11','agenata radi'],[k.done_today,'urađeno danas'],[k.pending,'čeka tvoje odobrenje','c'],[k.revenue_today.toFixed(2).replace('.',',')+' €','prodaja danas'],[tok(k.tokens_today),'AI tokena danas']].map(([v,l,c])=>`<div><b class="${c||''}">${esc(v)}</b><small>${l}</small></div>`).join('');
+  $('kpis').innerHTML=[[work+' / 11','agenata radi'],[k.done_today,'urađeno danas'],[k.pending,'čeka tvoje odobrenje','c'],[k.revenue_today.toFixed(2).replace('.',',')+' €','prodaja danas'],...(O&&O.spend&&O.spend.claude?[[usd(O.spend.claude.today+O.spend.fal.today),'AI potrošnja danas']]:[[tok(k.tokens_today),'AI tokena danas']]),...(O&&O.vibiz&&O.vibiz.billing&&O.vibiz.billing.credits!=null?[[Math.round(O.vibiz.billing.credits),'Vibiz kredita']]:[]),...(O&&O.sales&&O.sales.week_revenue!=null?[[eur(O.sales.week_revenue),'prodaja 7 dana']]:[])].map(([v,l,c])=>`<div><b class="${c||''}">${esc(v)}</b><small>${l}</small></div>`).join('');
   $('wb1').textContent=k.done_today;$('wb2').textContent=k.pending;
   const dm=$('demo');dm.className='demo'+(D.paused?' paused':'');dm.textContent=D.paused?'Agencija je pauzirana (/nastavi na Telegramu je pokreće ponovo).':'Uživo sa servera · osvježava se svakih 5 sekundi';
   $('tray').innerHTML=D.approvals.slice(0,4).map((p,i)=>`<rect x="${10+i*14}" y="${8-i*2}" width="20" height="18" rx="2" fill="#fff" stroke="${ag(p.agent).c}" stroke-width="2"/>`).join('');
@@ -366,7 +444,7 @@ async function api(path,body){
 }
 function showLogin(){$('login').classList.add('on');setTimeout(()=>$('code').focus(),50)}
 $('send').addEventListener('click',async()=>{$('lmsg').textContent='Šaljem…';try{const j=await api('/api/kod',{});$('lmsg').textContent=j.note||'Kod je poslan na Telegram.'}catch(e){$('lmsg').textContent=e.message}});
-$('lform').addEventListener('submit',async e=>{e.preventDefault();try{await api('/api/prijava',{code:$('code').value});$('login').classList.remove('on');$('code').value='';load()}catch(err){$('lmsg').textContent=err.message==='401'?'Pogrešan ili istekao kod.':err.message}});
+$('lform').addEventListener('submit',async e=>{e.preventDefault();try{await api('/api/prijava',{code:$('code').value});$('login').classList.remove('on');$('code').value='';load().then(loadOverview)}catch(err){$('lmsg').textContent=err.message==='401'?'Pogrešan ili istekao kod.':err.message}});
 $('out').addEventListener('click',async()=>{await api('/api/odjava',{}).catch(()=>{});showLogin()});
 $('approvals').addEventListener('click',async e=>{
   const ok=e.target.dataset.ok,no=e.target.dataset.no,id=+(ok||no);if(!id)return;
@@ -381,8 +459,74 @@ function shuffleCoffee(){
 }
 setInterval(shuffleCoffee,25000);
 async function load(){try{D=await api('/api/stanje')}catch(e){if(e.message!=='401')$('demo').textContent=(e.message&&e.message!=='Failed to fetch'&&e.message!=='Load failed'?e.message:'Nema veze sa serverom')+' · pokušavam ponovo…';return}try{render()}catch(e){$('demo').textContent='Greška u prikazu: '+e.message}}
+
+// ---------- Pregled: potrošnja, raspored, prodaja, veze ----------
+let O=null,filt='all';
+const usd=v=>'$'+(+v||0).toFixed(2);
+const eur=v=>(+v||0).toFixed(2).replace('.',',')+' €';
+const lvl=r=>r<.6?'ok':r<.9?'warn':'bad';
+function meter(label,val,lim,extra){const r=lim?Math.min(1,val/lim):0;return `<div class="meter"><div class="row"><span>${label}</span><span>${extra||''}</span></div><div class="row"><b>${usd(val)}</b><span>${lim?'od '+usd(lim)+' limita':''}</span></div>${lim?`<div class="bar"><i class="${lvl(r)}" style="width:${Math.max(2,r*100)}%"></i></div>`:''}</div>`}
+function spark(days,key,fmt){const mx=Math.max(...days.map(d=>d[key]),0.01),w=100/days.length;
+  return `<svg class="spark" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="Zadnjih 14 dana">${days.map((d,i)=>{const h=Math.max(1.5,d[key]/mx*38);return `<rect x="${i*w+w*.15}" y="${40-h}" width="${w*.7}" height="${h}" rx=".8" class="${i===days.length-1?'today':''}"><title>${d.day.slice(8,10)}.${d.day.slice(5,7)}.: ${fmt(d[key])}</title></rect>`}).join('')}</svg><div class="spark-l"><span>prije 14 dana</span><span>danas</span></div>`}
+function renderSpend(){
+  const sp=O.spend,v=O.vibiz||{};let h='<h2>Potrošnja</h2><p class="sub">Danas i ovaj mjesec</p>';
+  if(sp.error){$('spend').innerHTML=h+`<p class="err">${esc(sp.error)}</p>`;return}
+  const c=sp.claude,f=sp.fal;
+  h+=`<div class="svc"><i style="background:#d97757"></i>Claude API · agenti</div>`+meter('Danas',c.today,c.daily_limit,'ovaj mjesec '+usd(c.month))+spark(c.days,'usd',usd);
+  if(c.by_agent&&c.by_agent.length)h+=`<ul class="toplist">${c.by_agent.slice(0,4).map(x=>`<li><span>${esc(nm(x.agent))}</span><span>${usd(x.usd)} ovaj mj.</span></li>`).join('')}</ul>`;
+  h+=`<div class="svc"><i style="background:#0ea5a4"></i>fal.ai · videi i slike</div>`+meter('Danas',f.today,f.daily_limit,f.clips_today+' klipova danas')+meter('Ovaj mjesec',f.month,f.monthly_limit);
+  h+=`<div class="svc"><i style="background:#7c5cff"></i>Vibiz · Instagram i Facebook</div>`;
+  if(v.connected&&v.billing&&v.billing.credits!=null)h+=`<div class="credits"><b>${Math.round(v.billing.credits)}</b><span>kredita ostalo · ${esc(v.billing.plan||'')} plan</span></div>`;
+  else if(v.error)h+=`<p class="err">Vibiz se ne javlja: ${esc(v.error)}</p>`;
+  else h+=`<p class="sub">${v.connected===false?'Nije povezan.':'Nema podataka.'}</p>`;
+  $('spend').innerHTML=h;
+}
+const PL={instagram:'Instagram',facebook:'Facebook',tiktok:'TikTok',pinterest:'Pinterest',x:'X',linkedin:'LinkedIn'};
+const plat=a=>(a||[]).map(p=>`<span class="chip">${esc(PL[p]||p)}</span>`).join('');
+function dayLabel(d){const t=new Date();t.setHours(0,0,0,0);const x=new Date(d);x.setHours(0,0,0,0);const n=Math.round((x-t)/864e5);
+  const base=x.toLocaleDateString('bs-BA',{weekday:'long',day:'numeric',month:'numeric'});return n===0?'Danas · '+base:n===1?'Sutra · '+base:base}
+function renderSched(){
+  const v=O.vibiz||{},ev=[],nodate=[];
+  (O.jobs&&!O.jobs.error?O.jobs:[]).forEach(j=>ev.push({t:j.t,type:'job',html:`<div class="t"><b>${esc(j.title)}</b><span class="chip job">${esc(nm(j.agent))}</span></div>`}));
+  const addPost=(p,src)=>{const chip=src==='vz'?'<span class="chip vz">Vibiz</span>':'<span class="chip ag">Agencija</span>';
+    const st=p.status==='awaiting_approval'?'<span class="chip wait">čeka tvoje odobrenje</span>':p.status==='draft'?'<span class="chip wait">nacrt</span>':'';
+    const item={t:p.when,type:'post',html:`<div class="t">${chip}${plat(p.platforms)}${st}</div><p>${esc(p.text||'(bez teksta)')}</p>`};
+    if(p.when&&!isNaN(new Date(p.when)))ev.push(item);else nodate.push({src,p})};
+  (v.scheduled||[]).forEach(p=>addPost(p,'vz'));
+  (O.posts&&!O.posts.error?O.posts:[]).forEach(p=>addPost(p,'ag'));
+  const now=Date.now()-36e5,end=Date.now()+8*864e5;
+  let list=ev.filter(e=>{const t=+new Date(e.t);return t>=now&&t<=end&&(filt==='all'||e.type===filt)}).sort((a,b)=>new Date(a.t)-new Date(b.t));
+  const groups={};list.forEach(e=>{const k=new Date(e.t).toDateString();(groups[k]=groups[k]||[]).push(e)});
+  let h=Object.keys(groups).map(k=>`<div class="day"><h3>${esc(dayLabel(k))}</h3>${groups[k].map(e=>`<div class="ev"><time>${hhmm(new Date(e.t))}</time><div>${e.html}</div></div>`).join('')}</div>`).join('');
+  if(!h)h='<p class="sub">Ništa zakazano u ovom periodu.</p>';
+  if(filt!=='job'){
+    const vzNo=nodate.filter(x=>x.src==='vz'),agNo=nodate.filter(x=>x.src==='ag');
+    if(vzNo.length)h+=`<div class="nodate"><b>${vzNo.length} zakazanih objava u Vibizu</b>Vibiz ne javlja tačno vrijeme preko veze; vidi ih u <a class="lk" href="https://www.vibiz.ai" target="_blank" rel="noopener">Vibiz kalendaru</a>.<ul>${vzNo.slice(0,6).map(x=>`<li>${esc((x.p.platforms||[]).map(p=>PL[p]||p).join(', '))}: ${esc(x.p.text.slice(0,70))}</li>`).join('')}</ul></div>`;
+    if(agNo.length)h+=`<div class="nodate"><b>${agNo.length} objava agencije bez termina</b><ul>${agNo.slice(0,6).map(x=>`<li>#${x.p.id} ${esc(x.p.text.slice(0,70))}${x.p.status==='awaiting_approval'?' · čeka tebe':''}</li>`).join('')}</ul></div>`;
+    if(v.drafts&&v.drafts.length)h+=`<div class="nodate"><b>${v.drafts.length} nacrta čeka u Vibizu</b>Pregledaj i objavi ih u <a class="lk" href="https://www.vibiz.ai" target="_blank" rel="noopener">Vibizu</a>.</div>`;
+  }
+  if(v.error)h+=`<p class="err">Vibiz: ${esc(v.error)}</p>`;
+  $('days').innerHTML=h;
+}
+function renderSales(){
+  const s=O.sales;if(!s||s.error){$('sales').innerHTML='<h2>Prodaja</h2><p class="err">'+esc((s||{}).error||'')+'</p>';return}
+  $('sales').innerHTML=`<h2>Prodaja</h2><p class="sub">Shopify · vetrinio.com</p><div class="sale"><div><b>${eur(s.today.revenue)}</b><small>danas · ${s.today.orders|0} narudžbi</small></div><div><b>${eur(s.week_revenue)}</b><small>7 dana · ${s.week_orders} narudžbi</small></div></div>${spark(s.days,'revenue',eur)}`;
+}
+function renderConns(){
+  const c=O.connections;if(!c||c.error){$('conns').innerHTML='<h2>Veze</h2><p class="err">'+esc((c||{}).error||'')+'</p>';return}
+  $('conns').innerHTML=`<h2>Veze</h2><p class="sub">Kanali i servisi agencije</p><ul class="conn">${c.map(x=>`<li><i style="background:${x.ok?'#22c55e':'#a3adbb'}"></i>${esc(x.name)}<span>${esc(x.note)}</span></li>`).join('')}</ul>`;
+}
+function renderOverview(){if(!O)return;for(const f of [renderSpend,renderSched,renderSales,renderConns]){try{f()}catch(e){console.error(e)}}}
+document.querySelector('.tabs').addEventListener('click',e=>{const f=e.target.dataset.f;if(!f)return;filt=f;document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===f));renderSched()});
+async function loadOverview(){try{O=await api('/api/pregled');renderOverview();if(D)render()}catch(e){}}
+// instalacija kao aplikacija
+let deferred=null;
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('install').hidden=false});
+$('install').addEventListener('click',async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;$('install').hidden=true});
+addEventListener('appinstalled',()=>{$('install').hidden=true});
 function clock(){$('clock').textContent=new Date().toLocaleString('bs-BA',{weekday:'long',hour:'2-digit',minute:'2-digit'})}
-clock();load();setInterval(()=>{if(!document.hidden&&!$('login').classList.contains('on'))load()},5000);setInterval(clock,20000);
+clock();load().then(loadOverview);setInterval(()=>{if(!document.hidden&&!$('login').classList.contains('on'))load()},5000);setInterval(()=>{if(!document.hidden&&!$('login').classList.contains('on'))loadOverview()},60000);setInterval(clock,20000);
 }
 </script>
 </body>

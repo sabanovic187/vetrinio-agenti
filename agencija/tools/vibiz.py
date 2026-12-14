@@ -215,8 +215,9 @@ class Session:
     def tools(self) -> list[str]:
         return [t["name"] for t in self._rpc("tools/list")["tools"]]
 
-    def call(self, tool: str, args: dict) -> dict:
-        res = self._rpc("tools/call", {"name": tool, "arguments": {"target": {"vibiz": SLUG}, **args}})
+    def call(self, tool: str, args: dict, target: bool = True) -> dict:
+        full = {"target": {"vibiz": SLUG}, **args} if target else args
+        res = self._rpc("tools/call", {"name": tool, "arguments": full})
         text = "\n".join(c.get("text", "") for c in res.get("content", []) if c.get("type") == "text")
         if res.get("isError"):
             raise VibizError(text[:500] or f"{tool} nije uspio")
@@ -329,3 +330,23 @@ def draft_post(platform: str, caption: str, media_urls: list[str] | None = None)
         d["mediaUrls"] = media_urls
     with Session() as s:
         return s.call("vibiz_draft_post", {"drafts": [d]})
+
+
+def billing(s: Session) -> dict:
+    """{credits, plan} iz Vibiza (besplatno, samo čitanje)."""
+    res = s.call("vibiz_billing", {"vibiz": SLUG}, target=False)
+    if "credits" in res or "plan" in res:
+        return {"credits": res.get("credits"), "plan": res.get("plan")}
+    m = re.search(r"([\d.,]+)\s*credits?,\s*([\w ]+?) plan", res.get("text", ""), re.I)
+    return {"credits": float(m.group(1).replace(",", "")), "plan": m.group(2).strip()} if m else {"text": res.get("text", "")[:120]}
+
+
+def posts(s: Session, status: str, limit: int = 20) -> list[dict]:
+    res = s.call("vibiz_social_list_posts", {"status": status, "limit": limit})
+    out = []
+    for p in res.get("posts") or []:
+        when = next((p.get(k) for k in ("scheduledFor", "scheduledAt", "scheduled_at", "publishAt", "publishedAt",
+                                        "scheduleDate", "createdAt") if p.get(k)), None)
+        out.append({"id": p.get("id"), "text": (p.get("content") or "")[:140], "status": p.get("status", status),
+                    "platforms": p.get("platforms") or [], "when": when})
+    return out

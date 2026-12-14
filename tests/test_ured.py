@@ -89,3 +89,13 @@ def test_stanje_iz_baze(monkeypatch):
     assert s["agents"]["copywriter"]["status"] == "working"
     assert s["agents"]["social"]["status"] == "waiting" and s["approvals"][0]["image"].startswith("https://")
     assert {f["kind"] for f in s["feed"]} >= {"run", "task"}
+
+
+def test_aplikacija_manifest_i_ikone(c):
+    m = c.get("/manifest.webmanifest")
+    assert m.status_code == 200 and m.json()["display"] == "standalone"
+    assert c.get("/icon-192.png").headers["content-type"] == "image/png"
+    assert c.get("/sw.js").status_code == 200
+    assert c.get("/nesto.png").status_code == 404
+    assert c.get("/health").json() == {"ok": True}
+    assert c.get("/api/pregled").status_code == 401

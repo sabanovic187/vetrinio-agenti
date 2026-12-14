@@ -11,3 +11,4 @@ COPY knowledge ./knowledge
 COPY assets ./assets
 COPY rules ./rules
 COPY scripts ./scripts
+COPY n8n ./n8n

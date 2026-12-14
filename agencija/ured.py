@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 from fastapi import Cookie, FastAPI, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response as RawResponse
 from pydantic import BaseModel
 
 from . import actions, config, db, telegram
@@ -78,6 +78,37 @@ async def _headers(request: Request, call_next):
 @app.get("/", response_class=HTMLResponse)
 def page() -> str:
     return PAGE.read_text(encoding="utf-8")
+
+
+BRAND = Path(__file__).resolve().parent.parent / "assets" / "brand"
+ICONS = {"icon-192.png": "vetrinio-icon-192.png", "icon-512.png": "vetrinio-icon-512.png",
+         "icon-maskable.png": "vetrinio-icon-maskable-512.png", "apple-touch-icon.png": "vetrinio-icon-180.png",
+         "favicon.png": "vetrinio-icon-32.png"}
+
+MANIFEST = {
+    "name": "Vetrinio agencija", "short_name": "Agencija", "id": "/", "start_url": "/", "scope": "/",
+    "display": "standalone", "background_color": "#1B2A41", "theme_color": "#1B2A41", "lang": "bs",
+    "description": "Kancelarija Vetrinio AI agencije: agenti, odobrenja, potrošnja i raspored objava.",
+    "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
+              {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
+              {"src": "/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
+}
+
+# Minimalni service worker: potreban da se stranica može instalirati kao aplikacija.
+# Ništa ne kešira (podaci su uvijek svježi sa servera).
+SW = "self.addEventListener('install',e=>self.skipWaiting());" \
+     "self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));" \
+     "self.addEventListener('fetch',()=>{});"
+
+
+@app.get("/manifest.webmanifest")
+def manifest() -> JSONResponse:
+    return JSONResponse(MANIFEST, media_type="application/manifest+json")
+
+
+@app.get("/sw.js")
+def service_worker() -> RawResponse:
+    return RawResponse(SW, media_type="application/javascript")
 
 
 @app.get("/health")
@@ -258,6 +289,13 @@ def get_state(ured: str | None = Cookie(default=None)) -> dict:
         raise HTTPException(500, f"Greška pri čitanju stanja: {type(e).__name__}: {str(e)[:200]}") from e
 
 
+@app.get("/api/pregled")
+def get_overview(ured: str | None = Cookie(default=None)) -> dict:
+    _need(ured)
+    from . import pregled
+    return pregled.overview()
+
+
 class Decision(BaseModel):
     id: int
     ok: bool
@@ -275,3 +313,11 @@ def decide(body: Decision, request: Request, ured: str | None = Cookie(default=N
     except Exception:  # noqa: BLE001
         pass
     return {k: v for k, v in res.items() if k in ("status", "note", "error")}
+
+
+# Ikone (na kraju, da ne prekriju druge rute)
+@app.get("/{name}")
+def icon(name: str):
+    if name not in ICONS:
+        raise HTTPException(404)
+    return FileResponse(BRAND / ICONS[name], media_type="image/png")
