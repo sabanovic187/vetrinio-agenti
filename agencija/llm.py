@@ -72,6 +72,8 @@ class Agent:
 
     def system_prompt(self) -> str:
         parts = [config.prompt(self.name)]
+        if (k := config.knowledge(self.name)):
+            parts.append(k)
         parts.append(f"Danas je {dt.date.today().isoformat()}.")
         if self.brand:
             b = config.brand(self.brand)

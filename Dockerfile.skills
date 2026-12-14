@@ -24,6 +24,7 @@ WORKDIR /app
 COPY agencija ./agencija
 COPY config ./config
 COPY prompts ./prompts
+COPY knowledge ./knowledge
 COPY rules ./rules
 USER agent
 CMD ["uvicorn", "agencija.skills_runner:app", "--host", "0.0.0.0", "--port", "8100"]

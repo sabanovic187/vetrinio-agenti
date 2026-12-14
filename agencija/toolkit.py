@@ -64,6 +64,23 @@ def common_tools(brand: str | None, agent: str, client) -> dict[str, Tool]:
         except video.VideoError as e:
             return {"error": str(e)}
 
+    def inspect_product_images(product_id: str):
+        from .tools import shopify, video
+        p = shopify.get_product(brand, product_id)
+        if not p:
+            return {"error": "Proizvod nije nađen."}
+        try:
+            return video.inspect_images(p, client)
+        except Exception as e:  # noqa: BLE001
+            return {"error": f"Pregled slika nije uspio: {e}"}
+
+    def make_product_slideshow(product_id: str, scenes: list, hook: str):
+        from .tools import slideshow, video
+        try:
+            return slideshow.produce(brand, product_id, scenes, hook, client=client)
+        except video.VideoError as e:
+            return {"error": str(e)}
+
     def propose_action(action_type: str, payload: dict, reason: str):
         return actions.propose(brand, agent, action_type, payload, reason, client=client)
 
@@ -86,6 +103,20 @@ def common_tools(brand: str | None, agent: str, client) -> dict[str, Tool]:
              "foto-objavu. Dnevni i mjesečni limit se sami provjeravaju. 'scene' = gdje proizvod stoji (okruženje, svjetlo, raspoloženje), "
              "'motion' = pokret kamere/scene. Na engleskom. Vraća creative_id za social.publish_post.",
              _s({"product_id": STR, "scene": STR, "motion": STR}, ["product_id", "scene", "motion"]), make_product_video),
+        Tool("inspect_product_images",
+             "Pogledaj fotografije proizvoda (AI vid): za svaku kaže da li je bijela/obična pozadina, kolaž ili tekst, "
+             "prikazuje li stvari kojih nema u opisu, i da li je upotrebljiva za objavu. Vraća usable_urls. "
+             "OBAVEZNO prije svake foto-objave: u objavu stavi samo slike iz usable_urls.",
+             _s({"product_id": STR}, ["product_id"]), inspect_product_images),
+        Tool("make_product_slideshow",
+             "JEFTIN video (~0,15-0,60 $): 1-2 AI scene proizvoda (svaka automatski provjerena da je proizvod isti) "
+             "složene u uspravni MP4 od ~8 s s blagim pokretom, udicom napisanom na ekranu i završnom karticom "
+             "(logo, cijena, vetrinio.com). 'scenes' = lista od 1-2 opisa okruženja na engleskom (različita mjesta/"
+             "raspoloženja), 'hook' = prva rečenica na ekranu, na engleskom, najviše ~60 znakova, bez cijene. "
+             "Ovo je ZADANI format za većinu objava; skupi make_product_video samo za hero proizvode. "
+             "Vraća creative_id (radi za TikTok kao video, a slike scena za Pinterest/carousel).",
+             _s({"product_id": STR, "scenes": {"type": "array", "items": STR}, "hook": STR},
+                ["product_id", "scenes", "hook"]), make_product_slideshow),
         Tool("save_note", "Sačuvaj bilješku (zaključak, istraživanje, naučena lekcija) u zajedničku memoriju.",
              _s({"topic": STR, "body": STR}, ["topic", "body"]), save_note),
         Tool("read_notes", "Pročitaj bilješke iz zajedničke memorije, opcionalno po temi.",
@@ -167,8 +198,8 @@ AGENTS: dict[str, dict] = {
                        "mcp": ["meta_ads", "klaviyo", "google_ads"]},
     "researcher":     {"tools": ["save_note", "read_notes"], "shopify": True, "mcp": [], "web_search": True},
     "copywriter":     {"tools": ["save_creative", "list_creatives", "read_notes", "kpi_history", "rotation_plan"], "shopify": True, "mcp": []},
-    "visual":         {"tools": ["save_creative", "list_creatives", "read_notes", "rotation_plan", "make_product_video"], "shopify": True, "mcp": []},
-    "social":         {"tools": ["rotation_plan", "list_creatives", "make_product_video", "propose_action", "action_status", "read_notes", "save_note"], "shopify": True, "mcp": []},
+    "visual":         {"tools": ["save_creative", "list_creatives", "read_notes", "rotation_plan", "make_product_video", "make_product_slideshow", "inspect_product_images"], "shopify": True, "mcp": []},
+    "social":         {"tools": ["rotation_plan", "list_creatives", "make_product_video", "make_product_slideshow", "inspect_product_images", "propose_action", "action_status", "read_notes", "save_note"], "shopify": True, "mcp": []},
     "media_buyer":    {"tools": ["kpi_history", "rotation_plan", "category_states", "list_creatives", "propose_action", "action_status", "read_notes", "save_note"],
                        "shopify": False, "mcp": ["meta_ads", "google_ads"]},
     "email":          {"tools": ["list_creatives", "save_creative", "propose_action", "action_status", "read_notes"],

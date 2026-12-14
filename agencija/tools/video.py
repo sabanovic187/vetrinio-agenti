@@ -81,7 +81,8 @@ def _add_spend(usd: float, clip: bool = False) -> None:
 
 
 def videos_today() -> int:
-    row = db.one("SELECT count(*) AS n FROM creatives WHERE kind = 'video' AND created_at >= current_date")
+    row = db.one("SELECT count(*) AS n FROM creatives WHERE kind = 'video' AND created_at >= current_date "
+                 "AND coalesce(meta->>'model', '') <> 'slideshow'")
     return int(row["n"])
 
 
@@ -196,6 +197,39 @@ def pick_image(product: dict, client=None) -> str:
                          "drugi komad; za ovaj proizvod napravi objavu od pravih fotografija.")
     idx = int(res.get("index", 0))
     return urls[idx if 0 <= idx < len(urls) else 0]
+
+
+def inspect_images(product: dict, client=None) -> dict:
+    """AI pregled fotografija proizvoda: koje su upotrebljive za objavu, a koje su bijela pozadina,
+    kolaž/tekst ili prikazuju stvari kojih nema u opisu."""
+    import re
+    urls = (product.get("image_urls") or [])[:8]
+    if not urls:
+        return {"images": [], "note": "Proizvod nema fotografija."}
+    desc = re.sub(r"<[^>]+>", " ", product.get("descriptionHtml") or "")
+    desc = re.sub(r"\s+", " ", desc).strip()[:1500]
+    content: list = [{"type": "text", "text": (
+        f"Product: {product.get('title')}. Description: {desc}\n"
+        "For each photo decide: white_or_plain_background (studio cut-out), collage_or_text (size charts, "
+        "text, several panels), extra_items (shows items NOT included per the description, e.g. props sold "
+        "separately), lifestyle (real setting), and usable_for_social (lifestyle or attractive, not a plain "
+        "cut-out, no collage/text, no misleading extra items).")}]
+    for i, u in enumerate(urls):
+        content += [{"type": "text", "text": f"Photo {i}:"}, {"type": "image", "source": {"type": "url", "url": u}}]
+    tool = {"name": "pregled", "description": "Ocjena fotografija proizvoda", "input_schema": {
+        "type": "object", "required": ["images"], "properties": {"images": {"type": "array", "items": {
+            "type": "object", "required": ["index", "usable_for_social"], "properties": {
+                "index": {"type": "integer"}, "white_or_plain_background": {"type": "boolean"},
+                "collage_or_text": {"type": "boolean"}, "extra_items": {"type": "string"},
+                "lifestyle": {"type": "boolean"}, "usable_for_social": {"type": "boolean"},
+                "note": {"type": "string"}}}}}}}
+    res = _vision(content, tool, client)
+    out = []
+    for it in res.get("images") or []:
+        i = it.get("index")
+        if isinstance(i, int) and 0 <= i < len(urls):
+            out.append({**it, "url": urls[i]})
+    return {"images": out, "usable_urls": [x["url"] for x in out if x.get("usable_for_social")]}
 
 
 def crop_9x16(data: bytes) -> bytes:

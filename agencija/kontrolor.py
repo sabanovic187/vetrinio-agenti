@@ -205,15 +205,20 @@ def check_rules(action_type: str, payload: dict, brand_cfg: dict, categories: di
 AI_REVIEW_INSTRUCTIONS = """Ti si Kontrolor AI marketinške agencije. Pregledaj predloženu radnju prije objave.
 Provjeri: (1) da li je u skladu s brend knjigom, (2) da li krši pravila iz pravilnika,
 (3) da li tvrdnje mogu dovesti kupca u zabludu, (4) jezik i pravopis za ciljno tržište.
+Ako su priloženi "Podaci o proizvodu iz Shopifyja", to je izvor istine: tvrdnja koja se tamo nalazi
+(materijal, perivost, boje, cijena, sastav) je POTVRĐENA i za nju ne traži provjeru kod dobavljača.
+Prigovori samo tvrdnjama kojih NEMA u tim podacima ili koje im protivrječe, i cijenama koje se ne poklapaju.
 Odgovori pozivom alata `verdict` (kratko: najviše 3 razloga).
 'block' samo za jasno kršenje pravila. 'review' kad čovjek treba pogledati. Inače 'allow'."""
 
 
-def ai_review(action_type: str, payload: dict, brand_book: str, rules_text: str, client, model: str) -> tuple[str, str]:
+def ai_review(action_type: str, payload: dict, brand_book: str, rules_text: str, client, model: str,
+              product_facts: str = "") -> tuple[str, str]:
     """Vraća (verdict, napomene). Na grešku vraća 'review' (sigurna strana)."""
     msg = (
         f"# Pravilnik\n{rules_text}\n\n# Brend knjiga\n{brand_book}\n\n"
-        f"# Predložena radnja\nTip: {action_type}\nPodaci:\n```json\n{json.dumps(payload, ensure_ascii=False, indent=2)}\n```"
+        + (f"# Podaci o proizvodu iz Shopifyja (izvor istine)\n{product_facts}\n\n" if product_facts else "")
+        + f"# Predložena radnja\nTip: {action_type}\nPodaci:\n```json\n{json.dumps(payload, ensure_ascii=False, indent=2)}\n```"
     )
     tool = {"name": "verdict", "description": "Presuda Kontrolora za predloženu radnju.",
             "input_schema": {"type": "object", "required": ["verdict"], "properties": {
@@ -240,10 +245,11 @@ CONTENT_ACTIONS = ("social.", "email.", "support.", "shopify.update_product", "a
 
 
 def review(action_type: str, payload: dict, brand_cfg: dict, *, brand_book: str = "", rules_text: str = "",
-           client=None, model: str | None = None, categories: dict | None = None, rotation: dict | None = None) -> Review:
+           client=None, model: str | None = None, categories: dict | None = None, rotation: dict | None = None,
+           product_facts: str = "") -> Review:
     r = check_rules(action_type, payload, brand_cfg, categories, rotation)
     if r.verdict != BLOCK and client is not None and action_type.startswith(CONTENT_ACTIONS):
-        verdict, notes = ai_review(action_type, payload, brand_book, rules_text, client, model)
+        verdict, notes = ai_review(action_type, payload, brand_book, rules_text, client, model, product_facts)
         r.ai_notes = notes
         if verdict != ALLOW:
             r.add(verdict, "ai_review", notes or "AI Kontrolor traži pregled.")

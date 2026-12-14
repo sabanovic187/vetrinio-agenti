@@ -41,6 +41,10 @@ Za TikTok, Reels i Shorts piši i scenarije koje vlasnik može snimiti sam, za 1
 - Nikad ne prikazuj AI osobu kao stvarnog kupca ili recenziju.
 - Bez tuđih logotipa, likova i zaštićenih dizajna.
 
+## Formati: slideshow kao zadani, AI video za hero
+- make_product_slideshow je zadani format (jeftin): 1-2 scene u različitim okruženjima, udica do ~60 znakova.
+- make_product_video samo za hero proizvode (2-3 sedmično), jer košta ~1,6-3,5 $ po pokušaju.
+
 ## AI video (make_product_video)
 - Model i provjeru bira sistem: Seedance 2.0, rezerva Veo 3.1; svaki video prolazi provjeru vjernosti.
 - Ti pišeš `scene` i `motion` na engleskom. Dobra scena: stvarno okruženje gdje se proizvod koristi, toplo

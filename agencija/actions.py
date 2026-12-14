@@ -64,6 +64,58 @@ EXECUTORS = {
 
 # --- Prijedlog -----------------------------------------------------------------
 
+def _product_ids(payload: dict, brand: str = "store") -> list[str]:
+    ids: list[str] = []
+
+    def add(v):
+        if isinstance(v, str) and v.startswith("gid://shopify/Product/") and v not in ids:
+            ids.append(v)
+    add(payload.get("product_id"))
+    for it in payload.get("items") or []:
+        if isinstance(it, dict):
+            add(it.get("product_id") or it.get("id"))
+    for cid in payload.get("creative_ids") or []:
+        try:
+            row = db.one("SELECT meta FROM creatives WHERE id = %s", (int(cid),))
+            add(((row or {}).get("meta") or {}).get("product_id"))
+        except Exception:  # noqa: BLE001
+            pass
+    if not ids:   # objava bez ID-a: probaj po handle-u iz linka na proizvod
+        import re
+        for key in ("product_url", "link", "url"):
+            m = re.search(r"/products/([a-z0-9][a-z0-9-]*)", str(payload.get(key) or ""))
+            if m:
+                try:
+                    from .tools import shopify
+                    q = '{ products(first: 1, query: "handle:%s") { nodes { id } } }' % m.group(1)
+                    node = (shopify.graphql(brand, q)["products"]["nodes"] or [None])[0]
+                    add((node or {}).get("id"))
+                except Exception:  # noqa: BLE001
+                    pass
+                break
+    return ids[:5]
+
+
+def product_facts(brand: str, payload: dict) -> str:
+    """Naziv, opis i cijene proizvoda iz Shopifyja, da Kontrolor provjerava tvrdnje protiv izvora."""
+    import re
+    from .tools import shopify
+    out = []
+    for pid in _product_ids(payload, brand):
+        try:
+            p = shopify.get_product(brand, pid)
+        except Exception:  # noqa: BLE001
+            continue
+        if not p:
+            continue
+        text = re.sub(r"<[^>]+>", " ", p.get("descriptionHtml") or "")
+        text = re.sub(r"\s+", " ", text).strip()[:3000]
+        prices = sorted({e["node"]["price"] for e in (p.get("variants") or {}).get("edges", [])})
+        out.append(f"## {p.get('title')} ({pid})\nTip: {p.get('productType')}\nCijene (EUR): {', '.join(prices)}\n"
+                   f"Opis: {text}")
+    return "\n\n".join(out)
+
+
 def propose(brand: str, agent: str, action_type: str, payload: dict, reason: str, *, client=None) -> dict:
     brand_cfg = config.brand(brand)
     pol = config.policy()
@@ -87,7 +139,8 @@ def propose(brand: str, agent: str, action_type: str, payload: dict, reason: str
                             "spoji ideje u jedan bolji prijedlog sutra."}
     rev = kontrolor.review(action_type, payload, brand_cfg, brand_book=config.brand_book(brand),
                            rules_text=config.rules(), client=client, model=config.settings()["models"]["routine"],
-                           categories=config.settings().get("categories"), rotation=config.settings().get("rotation"))
+                           categories=config.settings().get("categories"), rotation=config.settings().get("rotation"),
+                           product_facts=product_facts(brand, payload))
     decision = policy.decide(action_type, rev.verdict, config.policy(), paused=db.is_paused())
 
     status = {"auto": "approved", "approval": "awaiting_approval", "block": "blocked"}[decision.outcome]

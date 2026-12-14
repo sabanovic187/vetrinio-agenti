@@ -7,5 +7,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY agencija ./agencija
 COPY config ./config
 COPY prompts ./prompts
+COPY knowledge ./knowledge
+COPY assets ./assets
 COPY rules ./rules
 COPY scripts ./scripts

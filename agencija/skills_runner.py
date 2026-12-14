@@ -240,6 +240,8 @@ def build_options(agent: str, brand: str | None, run_dir: Path):
 
 def _system_prompt(agent: str, brand: str | None) -> str:
     parts = [config.prompt(agent), f"Danas je {dt.date.today().isoformat()}."]
+    if (k := config.knowledge(agent)):
+        parts.append(k)
     if brand:
         b = config.brand(brand)
         facts = {k: b.get(k) for k in ("name", "shop_domain", "markets", "languages", "currency",

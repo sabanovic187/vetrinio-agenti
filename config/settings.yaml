@@ -67,6 +67,17 @@ mcp_servers:
 
 # Agenti koji rade u izolovanom kontejneru 'skills' (Claude Agent SDK + vanjski skillovi).
 # max_budget_usd je tvrdi limit troška Claude API-ja po jednom pokretanju.
+# Stručni vodiči po agentu (folder knowledge/, MIT licence). Sistemski prompt je keširan, pa je dodatni trošak mali.
+knowledge:
+  director:     [dropshipping, offers]
+  researcher:   [dropshipping]
+  copywriter:   [copywriting, marketing-psychology]
+  visual:       [image, video-script]
+  social:       [social-hooks, social-caption, carousel]
+  media_buyer:  [ad-creative, dropshipping]
+  email:        [emails]
+  shop_support: [offers, cro]
+
 skill_agents:
   seo:
     plugins: [claude-seo, claude-blog]

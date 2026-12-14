@@ -28,6 +28,7 @@ services:
     volumes:
       - ./config:/app/config:ro
       - ./prompts:/app/prompts:ro
+      - ./knowledge:/app/knowledge:ro
       - ./rules:/app/rules:ro
       - media:/media
     expose: ["8000"]
@@ -45,6 +46,7 @@ services:
     volumes:
       - ./config:/app/config:ro
       - ./prompts:/app/prompts:ro
+      - ./knowledge:/app/knowledge:ro
       - ./rules:/app/rules:ro
       - media:/media:ro
     expose: ["8200"]
@@ -74,6 +76,7 @@ services:
     volumes:
       - ./config:/app/config:ro
       - ./prompts:/app/prompts:ro
+      - ./knowledge:/app/knowledge:ro
       - ./rules:/app/rules:ro
       - media:/media
       - skillwork:/work
@@ -93,6 +96,7 @@ services:
     volumes:
       - ./config:/app/config:ro
       - ./prompts:/app/prompts:ro
+      - ./knowledge:/app/knowledge:ro
       - ./rules:/app/rules:ro
       - media:/media:ro
 

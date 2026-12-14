@@ -42,6 +42,26 @@ def prompt(agent: str) -> str:
     return base + "\n\n" + own
 
 
+KNOWLEDGE_NOTE = (
+    "# Referentno znanje\n"
+    "Ispod su stručni vodiči (marketing, dropshipping). Koristi ih kao znanje i provjerene okvire. "
+    "Pravila: (1) naša pravila, brend knjiga i odluke vlasnika uvijek imaju prednost; (2) NE postavljaj pitanja "
+    "iz dijelova 'Before Starting' / 'Information collection': odgovore nađi u brend knjigi, bilješkama i alatima; "
+    "(3) ne preporučuj plaćene alate, agencije ni partnere koji se spominju u vodičima; (4) nikad ne izmišljaj "
+    "recenzije, lažnu hitnost ni tvrdnje o proizvodu koje nisu u opisu proizvoda.")
+
+
+def knowledge(agent: str) -> str:
+    """Stručni vodiči dodijeljeni agentu u settings.yaml -> knowledge."""
+    names = (settings().get("knowledge") or {}).get(agent) or []
+    parts = []
+    for n in names:
+        f = ROOT / "knowledge" / f"{n}.md"
+        if f.exists():
+            parts.append(f"## Vodič: {n}\n\n" + f.read_text(encoding="utf-8"))
+    return (KNOWLEDGE_NOTE + "\n\n" + "\n\n".join(parts)) if parts else ""
+
+
 def rules() -> str:
     return (ROOT / "rules" / "kontrolor.md").read_text(encoding="utf-8")
 
