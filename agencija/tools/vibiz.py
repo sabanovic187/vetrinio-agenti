@@ -421,3 +421,10 @@ def draft_from_payload(brand: str, payload: dict) -> dict:
         res = s.call("vibiz_draft_post", {"drafts": drafts})
     return {"status": "draft_in_vibiz", "platforms": platforms, "media": len(media),
             "note": "Nacrt je u Vibiz kalendaru; vlasnik ga pregleda i objavi u Vibizu.", "vibiz": res}
+
+
+def queue(limit: int = 40) -> dict:
+    """Nacrti i zakazane objave u Vibizu (za pregled cijena i rasporeda)."""
+    with Session() as s:
+        return {"drafts": posts(s, "draft", limit), "scheduled": posts(s, "scheduled", limit),
+                "failed": posts(s, "failed", 10)}

@@ -29,7 +29,7 @@ JOB_LABELS = {
     "SEO audit": ("SEO audit", "seo"),
     "Google Shopping": ("Google Shopping provjera", "seo"),
     "Vibiz katalog": ("Vibiz katalog osvježen", "social"),
-    "Dnevne objave": ("Nacrti objava u Vibiz", "social"),
+    "Dnevne objave": ("Pregled Vibiz objava", "social"),
 }
 
 

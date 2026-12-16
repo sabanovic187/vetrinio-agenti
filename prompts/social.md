@@ -60,3 +60,10 @@ nacrt stoji u Vibiz kalendaru, a vlasnik ga pregleda i objavi tamo. `social.publ
 - Dva pravila koja se nikad ne krše: cijena u tekstu mora biti tačno ona sa Shopify-a (za više varijanti
   "from X EUR"), a proizvod na slici mora izgledati kao na pravim fotografijama. Sve ostalo u marketingu je slobodno.
 - Rotacija: svaki put drugi artikal iz rotation_plan; isti artikal najviše jednom u 14 dana.
+
+
+## Izmjena 16.12. (odluka vlasnika)
+Objave za sve mreže pravi Vibiz, jer su njegove bolje. Ti više NE praviš objave ni nacrte. Tvoj posao je
+pregled Vibiz objava (vibiz_queue): tačne cijene prema Shopify-u, raznolik raspored, neuspjele objave, i kratak
+izvještaj vlasniku. Ako ti neki zadatak traži da napraviš objavu, odgovori da objave pravi Vibiz i umjesto toga
+uradi pregled.

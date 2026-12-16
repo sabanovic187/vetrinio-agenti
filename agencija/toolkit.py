@@ -81,6 +81,13 @@ def common_tools(brand: str | None, agent: str, client) -> dict[str, Tool]:
         except merchant.MerchantError as e:
             return {"error": str(e)}
 
+    def vibiz_queue():
+        from .tools import vibiz
+        try:
+            return vibiz.queue()
+        except vibiz.VibizError as e:
+            return {"error": str(e)}
+
     def vibiz_draft_post(platforms: list, text: str, hashtags: list | None = None, images: list | None = None,
                          creative_ids: list | None = None, title: str | None = None, link: str | None = None):
         from .tools import social, vibiz
@@ -136,6 +143,8 @@ def common_tools(brand: str | None, agent: str, client) -> dict[str, Tool]:
              "Google Merchant Center: koliko je proizvoda odobreno/odbijeno/na čekanju, najčešći problemi i lista "
              "proizvoda s problemima (sa shopify_product_id). Samo čitanje.",
              _s({"limit": INT}), merchant_issues),
+        Tool("vibiz_queue", "Objave koje je Vibiz napravio: nacrti, zakazane i neuspjele (tekst do 140 znakova, mreže).",
+             _s({}), vibiz_queue),
         Tool("vibiz_draft_post",
              "JEDINI način objavljivanja na društvene mreže (Instagram, Facebook, TikTok, Pinterest): ostavlja NACRT "
              "u Vibiz kalendaru, vlasnik ga pregleda i objavi u Vibizu. Ništa ne izlazi bez njega. "
@@ -246,7 +255,7 @@ AGENTS: dict[str, dict] = {
     "researcher":     {"tools": ["save_note", "read_notes"], "shopify": True, "mcp": [], "web_search": True},
     "copywriter":     {"tools": ["save_creative", "list_creatives", "read_notes", "kpi_history", "rotation_plan"], "shopify": True, "mcp": []},
     "visual":         {"tools": ["save_creative", "list_creatives", "read_notes", "rotation_plan", "make_product_video", "make_product_slideshow", "make_instagram_image", "inspect_product_images"], "shopify": True, "mcp": []},
-    "social":         {"tools": ["vibiz_draft_post", "rotation_plan", "list_creatives", "make_product_video", "make_product_slideshow", "make_instagram_image", "inspect_product_images", "propose_action", "action_status", "read_notes", "save_note"], "shopify": True, "mcp": []},
+    "social":         {"tools": ["vibiz_queue", "rotation_plan", "read_notes", "save_note"], "shopify": True, "mcp": []},
     "media_buyer":    {"tools": ["kpi_history", "rotation_plan", "category_states", "list_creatives", "propose_action", "action_status", "read_notes", "save_note"],
                        "shopify": False, "mcp": ["meta_ads", "google_ads"]},
     "email":          {"tools": ["list_creatives", "save_creative", "propose_action", "action_status", "read_notes"],
