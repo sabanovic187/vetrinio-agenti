@@ -44,6 +44,11 @@ def _exec_social_post(brand: str, p: dict) -> dict:
     return social.publish(brand, p)
 
 
+def _support_reply(brand: str, p: dict) -> dict:
+    from . import podrska
+    return podrska.exec_reply(brand, p)
+
+
 EXECUTORS = {
     "shopify.update_product_seo": _exec_update_product,
     "shopify.update_product_copy": _exec_update_product,
@@ -58,6 +63,8 @@ EXECUTORS = {
     "email.change_flow": _exec_mcp,
     "mcp.call": _exec_mcp,
     "social.publish_post": _exec_social_post,
+    "support.reply_customer": lambda brand, p: _support_reply(brand, p),
+    "support.reply_routine": lambda brand, p: _support_reply(brand, p),
     # social.reply_comment i support.* dobijaju izvršioce kad povežemo inbox
 }
 
@@ -178,7 +185,8 @@ def propose(brand: str, agent: str, action_type: str, payload: dict, reason: str
 
 ACTION_NAMES = {"social.publish_post": "Objava", "shopify.update_product_seo": "SEO naslov i opis",
                 "shopify.update_product_copy": "Opis proizvoda", "shopify.create_discount": "Popust",
-                "shopify.change_price": "Promjena cijene"}
+                "shopify.change_price": "Promjena cijene", "support.reply_customer": "Odgovor kupcu",
+                "support.reply_routine": "Odgovor kupcu"}
 
 
 def _plain(html: str | None, n: int = 300) -> str:
@@ -212,6 +220,9 @@ def pretty_payload(action_type: str, p: dict) -> str:
         if len(items) > 5:
             out.append(f"… i još {len(items) - 5} (sve u Kancelariji)")
         return "\n".join(out)
+    if action_type.startswith("support.reply"):
+        return (f"<b>Kupac:</b> {e(p.get('to', ''))}\n<b>Naslov:</b> {e(p.get('subject', ''))}\n"
+                f"<b>Pitanje:</b>\n{e(_plain(p.get('customer_message'), 700))}\n\n<b>Odgovor:</b>\n{e((p.get('text') or '')[:1500])}")
     if action_type == "shopify.create_discount":
         return (f"<b>{e(p.get('title', ''))}</b>\nKod: {e(p.get('code', ''))} · {e(p.get('percent', ''))} %\n"
                 f"Od {e(p.get('starts_at', ''))} do {e(p.get('ends_at') or 'bez kraja')}")

@@ -21,6 +21,7 @@ channels:
   ads:      { autonomous: false, read_only: true, requires: META_ADS_MCP_TOKEN }   # prve 2 sedmice: samo čitanje i prijedlozi
   shop:     { autonomous: false }
   support:  { autonomous: false }
+  support_routine: { autonomous: true }   # rutinski odgovori kupcima (dostava, plaćanje, povrat) idu sami, uz Kontrolora
 
 action_types:
   # Shopify
@@ -48,7 +49,8 @@ action_types:
   social.reply_comment:         { channel: social, risk: low }
 
   # Podrška
-  support.reply_customer:       { channel: support, risk: low }
+  support.reply_customer:       { channel: support, risk: low }            # reklamacije, povrati, nejasno: tvoje odobrenje
+  support.reply_routine:        { channel: support_routine, risk: low, max_per_day: 40 }
 
   # Generički poziv MCP alata za pisanje (npr. Meta Ads MCP); uvijek visok rizik
   mcp.call:                     { channel: ads, risk: high }

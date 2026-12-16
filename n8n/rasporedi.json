@@ -598,6 +598,52 @@
      "timeout": 30000
     }
    }
+  },
+  {
+   "id": "t_support",
+   "name": "Mailovi kupaca (raspored)",
+   "type": "n8n-nodes-base.scheduleTrigger",
+   "typeVersion": 1.2,
+   "position": [
+    200,
+    2480
+   ],
+   "parameters": {
+    "rule": {
+     "interval": [
+      {
+       "field": "cronExpression",
+       "expression": "*/10 * * * *"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "h_support",
+   "name": "Mailovi kupaca (poziv)",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    480,
+    2480
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "http://agents:8000/jobs/support_inbox",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "x-agencija-token",
+       "value": "={{ $env.AGENCIJA_API_TOKEN }}"
+      }
+     ]
+    },
+    "options": {
+     "timeout": 30000
+    }
+   }
   }
  ],
  "connections": {
@@ -738,6 +784,17 @@
     [
      {
       "node": "Dnevne objave (poziv)",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Mailovi kupaca (raspored)": {
+   "main": [
+    [
+     {
+      "node": "Mailovi kupaca (poziv)",
       "type": "main",
       "index": 0
      }

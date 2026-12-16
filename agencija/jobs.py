@@ -221,7 +221,18 @@ def social_due() -> dict:
     return {"published": actions.publish_due()}
 
 
-LABELS = {"social.publish_post": ("objava", "objave", "objava"), "shopify.update_product_seo": ("SEO paket", "SEO paketa", "SEO paketa"),
+def support_inbox() -> dict:
+    """Svakih 10 min: novi mailovi kupaca -> rutinski odgovor ide sam, ostalo vlasniku na Telegram."""
+    if not _guard():
+        return {"skipped": "paused"}
+    import anthropic
+    from . import podrska
+    client = anthropic.Anthropic()
+    return {b: podrska.process(b, client=client) for b in _active_brands()[:1]}
+
+
+LABELS = {"support.reply_customer": ("odgovor kupcu", "odgovora kupcima", "odgovora kupcima"),
+          "social.publish_post": ("objava", "objave", "objava"), "shopify.update_product_seo": ("SEO paket", "SEO paketa", "SEO paketa"),
           "shopify.update_product_copy": ("opis proizvoda", "opisa proizvoda", "opisa proizvoda"),
           "shopify.create_discount": ("popust", "popusta", "popusta")}
 
@@ -249,6 +260,7 @@ def approvals_digest() -> dict:
 JOBS = {
     "approvals_digest": approvals_digest,
     "social_due": social_due,
+    "support_inbox": support_inbox,
     "social_daily": social_daily,
     "seo_audit": seo_audit,
     "google_shopping": google_shopping,
