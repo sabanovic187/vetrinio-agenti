@@ -50,19 +50,41 @@ CHECK_TOOL = {"name": "provjera", "description": "Da li je proizvod na novoj sli
                   "same": {"type": "boolean"}, "why": {"type": "string"}}}}
 
 
-def same_product(original: str, studio: str, title: str) -> tuple[bool, str]:
+def _img_block(url: str) -> dict:
+    """Skini sliku na serveru i pošalji je modelu kao JPEG (URL-ovi .webp sa CDN-a zna da ne prođu)."""
+    import base64
+    import io
+
+    import requests
+    from PIL import Image
+    r = requests.get(url, timeout=60)
+    r.raise_for_status()
+    im = Image.open(io.BytesIO(r.content)).convert("RGB")
+    im.thumbnail((900, 900))
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=85)
+    return {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                        "data": base64.b64encode(buf.getvalue()).decode()}}
+
+
+def same_product(original: str, studio: str, title: str) -> tuple[bool | None, str]:
+    """True/False = presuda; None = provjera nije dala odgovor (tada slika prolazi, ali se prijavi)."""
     import anthropic
     from agencija.llm_tools import call_tool
     content = [
         {"type": "text", "text": f"Artikal: {title}. Slika 1 je original dobavljača, slika 2 je nova studijska fotografija. "
-                                 "Da li slika 2 prikazuje ISTI proizvod: isti oblik, boje, materijal, dijelove i broj komada? "
-                                 "Druga pozadina i ugao su u redu. Ako je original pokazivao više boja, jedna od njih je u redu. "
-                                 "Izmišljeni dijelovi, promijenjen oblik, tekst ili logo koji ne postoje = false."},
-        {"type": "image", "source": {"type": "url", "url": original + ("&" if "?" in original else "?") + "width=800"}},
-        {"type": "image", "source": {"type": "url", "url": studio}}]
-    res = call_tool(anthropic.Anthropic(), model=config.settings()["models"]["routine"], tool=CHECK_TOOL,
-                    max_tokens=300, messages=[{"role": "user", "content": content}])
-    return bool(res.get("same")), res.get("why", "")
+                                 "Da li slika 2 prikazuje ISTI proizvod: isti oblik, boje, materijal, uzorak i dijelove? "
+                                 "Druga pozadina, ugao i izostavljena osoba ili namještaj oko proizvoda su u redu. Ako original "
+                                 "pokazuje više boja ili modela (varijante), dovoljno je da slika 2 tačno prikazuje jednu od njih. "
+                                 "false samo ako je proizvod izmišljen, promijenjenog oblika ili s izmišljenim tekstom/logom. "
+                                 "Uvijek napiši kratko obrazloženje u `why`."},
+        _img_block(original), _img_block(studio)]
+    for _ in range(2):
+        res = call_tool(anthropic.Anthropic(), model=config.settings()["models"]["routine"], tool=CHECK_TOOL,
+                        max_tokens=400, messages=[{"role": "user", "content": content}])
+        if "same" in res:
+            return bool(res["same"]), res.get("why", "")
+    return None, "AI provjera nije odgovorila"
 
 
 def pick(brand: str, per_category: int) -> list[dict]:
@@ -132,6 +154,8 @@ def main() -> None:
     ap.add_argument("--limit", type=int)
     ap.add_argument("--reserve", type=float, default=20)
     ap.add_argument("--batch", type=int, default=4)
+    ap.add_argument("--accept", nargs="*", metavar="NASLOV",
+                    help="postavi već napravljene odbijene slike (bez kredita); bez naslova = sve odbijene")
     ap.add_argument("--cleanup", action="store_true", help="skini stare glavne slike kod urađenih artikala")
     a = ap.parse_args()
     brand = config.brand_slugs()[0]
@@ -149,11 +173,28 @@ def main() -> None:
         print(f"Skinuto starih glavnih slika: {n}")
         return
 
+    if a.accept is not None:
+        n = 0
+        for pid, rec in done.items():
+            if not rec.get("rejected"):
+                continue
+            prod = shopify.graphql(brand, """query($id: ID!) { product(id: $id) { title
+                featuredMedia { id } } }""", {"id": pid})["product"]
+            if a.accept and not any(t.lower() in prod["title"].lower() for t in a.accept):
+                continue
+            new_id = attach_first(brand, pid, rec["rejected"], prod["title"])
+            done[pid] = {"studio": rec["rejected"], "media": new_id, "old_media": prod["featuredMedia"]["id"]}
+            n += 1
+            print("Postavljeno:", prod["title"])
+        social.save_integration(DONE_KEY, state)
+        print(f"Postavljeno ranije odbijenih slika: {n}")
+        return
+
     todo = [p for p in pick(brand, a.per_category) if p["id"] not in done]
     if a.limit:
         todo = todo[:a.limit]
     print(f"Artikala za studijsku sliku: {len(todo)}")
-    made, rejected, errors, preview = 0, [], [], []
+    made, rejected, errors, preview, unsure = 0, [], [], [], []
     with vibiz.Session(timeout=180) as s:
         for i in range(0, len(todo), a.batch):
             left = credits(s)
@@ -171,7 +212,9 @@ def main() -> None:
                 try:
                     url = wait(s, run)
                     ok, why = same_product(p["featuredMedia"]["image"]["url"], url, p["title"])
-                    if not ok:
+                    if ok is None:
+                        unsure.append(p["title"][:50])
+                    if ok is False:
                         rejected.append(f"{p['title'][:50]}: {why[:100]}")
                         done[p["id"]] = {"rejected": url, "why": why[:200]}
                         continue
@@ -191,6 +234,8 @@ def main() -> None:
     msg = (f"📸 <b>Studijske slike (Vibiz)</b>\nNova glavna slika: {made} artikala\n"
            f"Odbijeno na AI provjeri (proizvod nije isti): {len(rejected)}\nGreške: {len(errors)}\n"
            f"Vibiz kredita ostalo: {left:.0f}\nOriginali su zasad iza nove slike; kad pregledaš, pokreni --cleanup.")
+    if unsure:
+        msg += "\n\nBez AI presude (postavljeno, pogledaj):\n" + telegram.esc("\n".join(unsure[:10]))
     if rejected:
         msg += "\n\nOdbijeno:\n" + telegram.esc("\n".join(rejected[:10]))
     if errors:
