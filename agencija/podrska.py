@@ -49,7 +49,7 @@ Pravila:
 - scam_suspect: pitanja tipa "moj kurir će preuzeti", "platit ću čekom/više pa mi vrati razliku", traženje da se
   plati neka taksa ili otvori link, pretjerano velike narudžbe bez detalja, prijetnje, phishing. Za te ne piši reply.
 - business: ponude saradnje, SEO/marketing usluge, dobavljači, influenseri -> bez reply-a.
-- spam: reklame, newsletteri, automatske poruke.
+- spam: reklame, newsletteri, automatske poruke, i SVE ponude tipa "I can drive X orders/sales to your store", "can we collab", "are you the owner of", "drop your WhatsApp", SEO/app/redizajn usluge bez konkretnog proizvoda.
 - complaint/refund: napiši ljubazan nacrt koji traži broj narudžbe i slike, bez obećanja; ide vlasniku.
 - order_status: koristi podatke o narudžbi ako postoje; ako narudžbe nema pod tim mailom, traži broj narudžbe.
 - Ne potpisuj se; potpis se dodaje automatski.
