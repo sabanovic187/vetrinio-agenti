@@ -46,9 +46,6 @@ PRODUCT_Q = """query($id: ID!) {
     variants(first: 100) { nodes { id media(first: 5) { nodes { id } } } }
   }
 }"""
-PICK_Q = """query($q: String!, $n: Int!) {
-  products(first: $n, query: $q, sortKey: BEST_SELLING) { nodes { id title } }
-}"""
 STAGED_Q = """mutation($input: [StagedUploadInput!]!) {
   stagedUploadsCreate(input: $input) { stagedTargets { url resourceUrl parameters { name value } } userErrors { field message } }
 }"""
@@ -70,17 +67,20 @@ def load_product(brand: str, product_id: str) -> dict:
     return {"id": p["id"], "title": p["title"], "handle": p["handle"], "images": images, "variant_media": linked}
 
 
+PILOT_Q = """query($q: String!, $n: Int!) {
+  collections(first: 1, query: $q) { nodes { products(first: $n, sortKey: BEST_SELLING) { nodes { id status } } } }
+}"""
+
+
 def pick_pilot(brand: str, per_category: int = 1, handles: tuple[str, ...] = (
         "pets", "fashion", "cosmetics", "home", "electronics", "fitness", "jewellery", "toys", "baby", "arts-crafts")) -> list[str]:
     ids = []
     for h in handles:
-        cols = shopify.graphql(brand, """query($q: String!) { collections(first: 1, query: $q) { nodes { id } } }""",
-                               {"q": f"handle:{h}"})["collections"]["nodes"]
+        cols = shopify.graphql(brand, PILOT_Q, {"q": f"handle:{h}", "n": per_category + 3})["collections"]["nodes"]
         if not cols:
             continue
-        cid = cols[0]["id"].split("/")[-1]
-        nodes = shopify.graphql(brand, PICK_Q, {"q": f"collection_id:{cid} status:active", "n": per_category})["products"]["nodes"]
-        ids += [n["id"] for n in nodes]
+        active = [n["id"] for n in cols[0]["products"]["nodes"] if n["status"] == "ACTIVE"]
+        ids += active[:per_category]
     return ids
 
 
