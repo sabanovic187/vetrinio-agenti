@@ -55,9 +55,9 @@ def _img_block(url: str) -> dict:
     import base64
     import io
 
-    import requests
+    import httpx
     from PIL import Image
-    r = requests.get(url, timeout=60)
+    r = httpx.get(url, timeout=60, follow_redirects=True)
     r.raise_for_status()
     im = Image.open(io.BytesIO(r.content)).convert("RGB")
     im.thumbnail((900, 900))
