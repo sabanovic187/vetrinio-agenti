@@ -243,7 +243,10 @@ def main() -> None:
     print(msg)
     telegram.send(msg, silent=True)
     if preview:
-        telegram.send_photos(preview[:10], "Nove glavne slike (Vetrinio studio)")
+        try:
+            telegram.send_photos(preview[:10], "Nove glavne slike (Vetrinio studio)")
+        except Exception as e:  # noqa: BLE001  pregled slika nije bitan za sam posao
+            print("Slike na Telegram nisu poslane:", e)
 
 
 if __name__ == "__main__":

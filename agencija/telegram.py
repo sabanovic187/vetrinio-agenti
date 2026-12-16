@@ -60,6 +60,15 @@ def send_photos(refs: list[str], caption: str = "", *, silent: bool = True) -> N
             item["caption"] = caption[:1000]
         media.append(item)
     import json
+    if len(media) == 1:  # sendMediaGroup traži 2-10 stavki
+        one = media[0]
+        r = httpx.post(f"https://api.telegram.org/bot{token}/sendPhoto", timeout=60,
+                       data={"chat_id": chat, "caption": one.get("caption", ""),
+                             "disable_notification": str(silent).lower(),
+                             **({"photo": one["media"]} if not files else {})},
+                       files={"photo": next(iter(files.values()))} if files else None)
+        r.raise_for_status()
+        return
     r = httpx.post(f"https://api.telegram.org/bot{token}/sendMediaGroup", timeout=60,
                    data={"chat_id": chat, "media": json.dumps(media), "disable_notification": str(silent).lower()}, files=files or None)
     r.raise_for_status()
