@@ -187,6 +187,34 @@ def vibiz_sync() -> dict:
     return st
 
 
+SOCIAL_DAILY_PROMPT = (
+    "Dnevne objave za društvene mreže. Sve ide kao NACRT u Vibiz preko vibiz_draft_post; vlasnik ih odobrava u Vibizu.\n"
+    "1. Pozovi rotation_plan i izaberi 2 artikla iz današnje kategorije po organskom rasporedu, koji nisu "
+    "objavljivani u zadnjih 14 dana (provjeri bilješke 'objavljeno'). Ne biraj gift card ni silikonske igračke.\n"
+    "2. Za svaki artikal: shopify_product za tačnu cijenu, handle i prave slike.\n"
+    "3. Artikal A: probaj make_instagram_image (ako javi grešku ili budžet, preskoči i koristi prave slike "
+    "proizvoda), pa vibiz_draft_post za instagram + facebook + pinterest "
+    "(creative_ids, title za Pinterest do 100 znakova, link https://vetrinio.com/products/<handle>).\n"
+    "4. Artikal B: vibiz_draft_post za tiktok + pinterest s pravim slikama proizvoda (images) i tekstom u stilu "
+    "kratke priče u prvom licu; title i link za Pinterest.\n"
+    "5. Za svaki artikal save_note s temom 'objavljeno' i nazivom artikla.\n"
+    "Cijena u tekstu mora biti tačno ona sa Shopify-a ('from X EUR' kad ima više varijanti). "
+    "Na kraju napiši 2-3 reda šta je ostavljeno u Vibizu.")
+
+
+def social_daily() -> dict:
+    """Svaki dan: social agent sam ostavi 2 nacrta u Vibizu (ne čeka zadatak od Direktora)."""
+    if not _guard():
+        return {"skipped": "paused"}
+    from .tools import social
+    if not social.get_integration("vibiz"):
+        return {"skipped": "vibiz_not_connected"}
+    out = {}
+    for brand in _active_brands():
+        out[brand] = build_agent("social", brand, job="social_daily").run(SOCIAL_DAILY_PROMPT)[:500]
+    return out
+
+
 def social_due() -> dict:
     """Svakih 30 min: objavi zakazane objave kojima je došlo vrijeme."""
     if not _guard():
@@ -223,6 +251,7 @@ def approvals_digest() -> dict:
 JOBS = {
     "approvals_digest": approvals_digest,
     "social_due": social_due,
+    "social_daily": social_daily,
     "seo_audit": seo_audit,
     "google_shopping": google_shopping,
     "vibiz_sync": vibiz_sync,

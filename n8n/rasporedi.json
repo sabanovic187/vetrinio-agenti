@@ -552,6 +552,52 @@
      "timeout": 30000
     }
    }
+  },
+  {
+   "id": "t_social",
+   "name": "Dnevne objave (raspored)",
+   "type": "n8n-nodes-base.scheduleTrigger",
+   "typeVersion": 1.2,
+   "position": [
+    200,
+    2280
+   ],
+   "parameters": {
+    "rule": {
+     "interval": [
+      {
+       "field": "cronExpression",
+       "expression": "35 10 * * *"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "h_social",
+   "name": "Dnevne objave (poziv)",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    480,
+    2280
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "http://agents:8000/jobs/social_daily",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "x-agencija-token",
+       "value": "={{ $env.AGENCIJA_API_TOKEN }}"
+      }
+     ]
+    },
+    "options": {
+     "timeout": 30000
+    }
+   }
   }
  ],
  "connections": {
@@ -681,6 +727,17 @@
     [
      {
       "node": "Vibiz katalog (poziv)",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Dnevne objave (raspored)": {
+   "main": [
+    [
+     {
+      "node": "Dnevne objave (poziv)",
       "type": "main",
       "index": 0
      }
