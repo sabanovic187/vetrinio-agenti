@@ -289,6 +289,10 @@ def execute(action_id: int) -> dict:
         db.execute("UPDATE actions SET status = 'blocked' WHERE id = %s", (action_id,))
         return {"status": "blocked"}
 
+    if a["action_type"] == "social.publish_post" and _via_vibiz():
+        db.execute("UPDATE actions SET status = 'rejected', result = %s WHERE id = %s",
+                   ({"note": "Otkazano: objave idu samo preko Vibiza"}, action_id))
+        return {"status": "rejected", "note": "Objave idu samo preko Vibiza."}
     if a["action_type"] == "social.publish_post" and social.scheduled_in_future(a["payload"]):
         db.execute("UPDATE actions SET status = 'scheduled' WHERE id = %s", (action_id,))
         return {"status": "scheduled", "note": f"Objava je zakazana za {a['payload'].get('scheduled_at')}."}
@@ -315,7 +319,15 @@ def run_approved_backlog() -> int:
 
 
 def publish_due() -> int:
-    """Objavljuje zakazane objave kojima je došlo vrijeme (poziva se svakih 30 min)."""
+    """Objavljuje zakazane objave kojima je došlo vrijeme (poziva se svakih 30 min).
+
+    Dok objave idu preko Vibiza (odluka vlasnika 16.12.), stare zakazane objave agenata se NE šalju
+    (one su slale stare AI slike u TikTok nacrte) nego se jednom zauvijek otkazuju."""
+    if _via_vibiz():
+        db.execute("UPDATE actions SET status = 'rejected', result = %s WHERE action_type = 'social.publish_post' "
+                   "AND status IN ('scheduled', 'approved', 'awaiting_approval')",
+                   ({"note": "Otkazano: objave idu samo preko Vibiza"},))
+        return 0
     rows = db.query("SELECT id, payload FROM actions WHERE status = 'scheduled' ORDER BY id")
     n = 0
     for r in rows:

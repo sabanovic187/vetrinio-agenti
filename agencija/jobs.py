@@ -72,9 +72,9 @@ def weekly_plan() -> dict:
 DIRECTOR_PROMPT = (
     "Planiraj ovu sedmicu. Plan rotacije je već napravljen (rotation_plan): poštuj kategorije u testu, "
     "pobjednike i budžete po sloju. Pročitaj KPI po kategorijama, bilješke istraživanja i status radnji. "
-    "Postavi 1-3 cilja i dodijeli zadatke (create_task) agentima: copywriter, visual, social, email, seo, "
-    "media_buyer, shop_support. Svaki zadatak navodi kategoriju. Organski sadržaj mora pratiti organski "
-    "raspored iz plana (sve kategorije). Na kraju napiši vlasniku plan u najviše 10 redova i do 3 odluke "
+    "Postavi 1-3 cilja i dodijeli zadatke (create_task) agentima: copywriter, email, seo, media_buyer, "
+    "shop_support. Svaki zadatak navodi kategoriju. Objave na društvenim mrežama i slike/videe pravi ISKLJUČIVO "
+    "Vibiz: ne dodjeljuj zadatke za objave, slike ni videe (ni agentima visual ni social). Na kraju napiši vlasniku plan u najviše 10 redova i do 3 odluke "
     "koje trebaju njega.")
 
 
@@ -101,6 +101,10 @@ def run_tasks(limit: int = 20) -> dict:
                      "ORDER BY due_date NULLS LAST, id LIMIT %s", (limit,))
     done = 0
     for t in tasks:
+        if t["agent"] == "visual":   # slike/videe pravi samo Vibiz (vlasnik 16.12.)
+            db.execute("UPDATE tasks SET status = 'done', result = 'Preskočeno: kreative pravi Vibiz', "
+                       "updated_at = now() WHERE id = %s", (t["id"],))
+            continue
         db.execute("UPDATE tasks SET status = 'running', updated_at = now() WHERE id = %s", (t["id"],))
         try:
             result = build_agent(t["agent"], t["brand"], job=f"task:{t['id']}").run(

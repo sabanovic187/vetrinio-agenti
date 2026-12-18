@@ -254,7 +254,8 @@ AGENTS: dict[str, dict] = {
                        "mcp": ["meta_ads", "klaviyo", "google_ads"]},
     "researcher":     {"tools": ["save_note", "read_notes"], "shopify": True, "mcp": [], "web_search": True},
     "copywriter":     {"tools": ["save_creative", "list_creatives", "read_notes", "kpi_history", "rotation_plan"], "shopify": True, "mcp": []},
-    "visual":         {"tools": ["save_creative", "list_creatives", "read_notes", "rotation_plan", "make_product_video", "make_product_slideshow", "make_instagram_image", "inspect_product_images"], "shopify": True, "mcp": []},
+    # Vizuelni agent više ne pravi slike ni videe (vlasnik 16.12.: samo Vibiz kreative); ostaje za briefove.
+    "visual":         {"tools": ["save_creative", "list_creatives", "read_notes", "rotation_plan", "inspect_product_images"], "shopify": True, "mcp": []},
     "social":         {"tools": ["vibiz_queue", "rotation_plan", "read_notes", "save_note"], "shopify": True, "mcp": []},
     "media_buyer":    {"tools": ["kpi_history", "rotation_plan", "category_states", "list_creatives", "propose_action", "action_status", "read_notes", "save_note"],
                        "shopify": False, "mcp": ["meta_ads", "google_ads"]},
