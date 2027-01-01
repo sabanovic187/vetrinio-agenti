@@ -1,0 +1,216 @@
+"""Naracija s emocijom: režiser (AI) da uputu za svaku rečenicu, glumac (gpt-audio) je odglumi, a kod osigura pauze:
+tačka = jasna stanka, zarez = kratka. Ako OpenAI glas ne radi, čita Kokoro (bez glume, ali s istim pauzama)."""
+from __future__ import annotations
+
+import io
+import json
+import re
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from . import animate, config, openai_api
+
+MODEL = "gpt-audio-1.5"
+VOICES = {"man": ("cedar", "ash", "echo"), "woman": ("marin", "coral", "shimmer"), "chuck": ("ash", "verse", "echo")}
+KOKORO = {"man": ("am_michael", .95), "woman": ("af_heart", .92), "chuck": ("am_puck", 1.12)}
+STYLE = {
+    "story": "A real person telling one friend, late at night, the scariest thing that ever happened to them. Close to the microphone, intimate, natural, "
+             "never like an announcer. It starts warm and ordinary, sometimes with a small laugh. Then doubt, then real fear in the voice, breath getting shorter. "
+             "The last line is almost a whisper, slow and frozen.",
+    "chuck": "A very funny, lively storyteller who loves science and explains it to a friend so that even a child understands. Quick and playful, big changes in "
+             "energy: real curiosity in questions, excitement when it goes well, mock seriousness before things go wrong, completely dry and flat on the punchline. "
+             "The key number or fact is said slower and clearer than the rest.",
+}
+PAUSE = {",": .2, ";": .28, ":": .28, ".": .42, "!": .42, "?": .5}   # najmanja tišina poslije znaka, u sekundama
+BREAK = .62                                                          # kraj cjeline (" /" u scenariju)
+MAX_SILENCE = 1.15
+
+
+def _plain(s: str) -> list[str]:
+    return re.sub(r"[^a-z0-9 ]", "", s.lower().replace("-", " ").replace("’", "'").replace("'", "")).split()
+
+
+def notes(lines: list[dict], kind: str, model: str = "gpt-5.5") -> list[str]:
+    """Režiser: kratka glumačka uputa za svaku rečenicu."""
+    try:
+        v = openai_api.chat_json(
+            "You are a voice director for short videos. Answer with JSON only.",
+            f"PERFORMANCE STYLE: {STYLE[kind]}\n\nSCRIPT:\n" + "\n".join(f"{i}: {l['say']}" for i, l in enumerate(lines)) +
+            '\n\nFor every line write one acting note of at most 16 words: the emotion, the speed or volume, and which word to stress. '
+            'Neighbouring lines must not all sound the same. Return {"notes": ["note for line 0", "..."]}, exactly one per line.', model=model, timeout=240)
+        out = [" ".join(str(x).split())[:160] for x in v["notes"]]
+        if len(out) == len(lines):
+            return out
+    except Exception as e:  # noqa: BLE001
+        print("režiser glasa preskočen:", e, flush=True)
+    return [""] * len(lines)
+
+
+def groups(lines: list[dict]) -> list[list[int]]:
+    """Rečenice koje se glume u jednom dahu: do veće pauze, najviše ~40 riječi."""
+    out, cur, n = [], [], 0
+    for i, l in enumerate(lines):
+        k = len(l["say"].split())
+        if cur and n + k > 40:
+            out.append(cur); cur, n = [], 0
+        cur.append(i); n += k
+        if l["gap"] >= .4:
+            out.append(cur); cur, n = [], 0
+    return out + ([cur] if cur else [])
+
+
+def _act(text: str, whole: str, note: str, kind: str, voice: str):
+    """Jedan snimak. Model zna promijeniti riječi, zato se prepis poredi s tekstom i po potrebi ponavlja."""
+    import soundfile as sf
+    system = (f"You are a professional voice actor recording a narration. You are not an assistant and you never talk to anyone.\nPERFORMANCE STYLE: {STYLE[kind]}\n"
+              f"The whole story, only so that you understand the moment:\n{whole}\n\n"
+              "Perform ONLY the text between <read> and </read>, word for word, once. Add no words, sounds, greetings or comments. "
+              "Respect punctuation: a clear stop with falling tone at every full stop, a short breath at every comma, a real question at every question mark. "
+              "Never say the acting notes aloud.")
+    last = ""
+    for _ in range(3):
+        a = openai_api.speech(MODEL, voice, system, f"ACTING NOTES:\n{note or 'follow the performance style'}\n\n<read>{text}</read>")
+        last = a["transcript"]
+        if _plain(last) == _plain(text):
+            x, sr = sf.read(io.BytesIO(a["wav"]), dtype="float32")
+            x = x if x.ndim == 1 else x.mean(1)
+            if 1.2 < len(_plain(text)) / max(.1, len(x) / sr) < 6.5:
+                return x, sr
+    raise RuntimeError(f"glas nije pročitao tekst tačno: {last[:120]}")
+
+
+def _takes(lines, gr, kind, who, folder) -> tuple[list, int, str]:
+    import numpy as np
+    whole, err = "\n".join(l["say"] for l in lines), None
+    ns = notes(lines, kind)
+    for voice in VOICES[who]:
+        try:
+            with ThreadPoolExecutor(3) as ex:
+                got = list(ex.map(lambda g: _act(" ".join(lines[i]["say"] for i in g), whole, "\n".join(f"- \"{lines[i]['say']}\": {ns[i]}" for i in g if ns[i]), kind, voice), gr))
+            return [np.asarray(x) for x, _ in got], got[0][1], f"{MODEL} {voice}"
+        except openai_api.OpenAIError as e:
+            err = e
+            if "voice" not in str(e).lower():
+                break
+        except RuntimeError as e:
+            err = e
+            break
+    print("glumac ne radi, čita Kokoro:", err, flush=True)
+    from . import voice as kv
+    k, (v, sp) = kv._kokoro(), KOKORO[who]
+    out = []
+    for g in gr:
+        a, sr = k.create(" ".join(lines[i]["say"] for i in g), voice=v, speed=sp, lang="en-us")
+        out.append(np.asarray(a, dtype=np.float32).squeeze())
+    return out, sr, f"kokoro {v} ({str(err)[:160]})"
+
+
+def _trim(x, sr):
+    import numpy as np
+    th = max(.004, .02 * float(np.abs(x).max()))
+    nz = np.where(np.abs(x) > th)[0]
+    return x[max(0, nz[0] - int(.02 * sr)): nz[-1] + int(.09 * sr)] if len(nz) else x
+
+
+def _quiet(x, sr, a, b):
+    """(početak, kraj) najduže tišine između sekundi a i b; ako je nema, najtiša tačka."""
+    import numpy as np
+    w = int(.01 * sr)
+    i0, i1 = max(0, int(a * sr) // w), min(len(x) // w, int(b * sr) // w + 1)
+    if i1 <= i0:
+        return a, a
+    e = np.sqrt((x[i0 * w:i1 * w].reshape(-1, w) ** 2).mean(1))
+    low = e < max(.0025, .035 * float(np.abs(x).max()))
+    best, s = (0, 0), None
+    for i, q in enumerate([*low, False]):
+        if q and s is None:
+            s = i
+        if not q and s is not None:
+            best = max(best, (i - s, s)); s = None
+    if best[0]:
+        return (i0 + best[1]) * w / sr, (i0 + best[1] + best[0]) * w / sr
+    m = (i0 + int(e.argmin()) + .5) * w / sr
+    return m, m
+
+
+def space(x, sr, words: list, want: list[float]):
+    """Namjesti tišinu poslije svake riječi koja završava znakom. words = [[riječ, start, kraj]], want = najmanja pauza (0 = ne diraj)."""
+    import numpy as np
+    fade = int(.006 * sr)
+    parts, out, pos, shift = [], [], 0, 0.
+    for i, (w, a, b) in enumerate(words):
+        out.append([w, a + shift, b + shift])
+        if i + 1 == len(words) or not want[i]:
+            continue
+        q0, q1 = _quiet(x, sr, max(a, b - .12), words[i + 1][1] + .12)
+        have = q1 - q0
+        delta = want[i] - have if have < want[i] else min(0., MAX_SILENCE - have)
+        cut = int((q0 + q1) / 2 * sr)
+        if delta > .015:
+            p = x[pos:cut].copy()
+            if len(p) > fade:
+                p[-fade:] *= np.linspace(1, 0, fade)
+            rest = x[cut:cut + fade]
+            rest *= np.linspace(0, 1, len(rest))
+            parts += [p, np.zeros(int(delta * sr), dtype=np.float32)]
+            pos = cut
+            shift += int(delta * sr) / sr
+        elif delta < -.015:
+            k = int(-delta * sr)
+            parts.append(x[pos:cut - k // 2])
+            pos = cut - k // 2 + k
+            shift -= k / sr
+        out[-1][2] = min(out[-1][2], q0 + shift + .05 if delta <= .015 else q0 + shift - delta + .05)
+    parts.append(x[pos:])
+    return np.concatenate(parts), out
+
+
+def record(lines: list[dict], folder: Path, who: str, max_len: float, lead: float = .08, tail: float = 1.5) -> tuple[list, list, float, str]:
+    """who: man / woman / chuck. Vraća (riječi, rečenice, dužina, koji glas)."""
+    import numpy as np
+    import soundfile as sf
+    kind, gr = ("chuck" if who == "chuck" else "story"), groups(lines)
+    takes, sr, source = _takes(lines, gr, kind, who, folder)
+    if sr != 24000:          # words.py računa na 24 kHz
+        from scipy.signal import resample_poly
+        takes, sr = [resample_poly(x, 24000, sr).astype(np.float32) for x in takes], 24000
+    takes = [_trim(x.copy(), sr) for x in takes]
+    loud = [float(np.sqrt((x[np.abs(x) > .01] ** 2).mean())) if (np.abs(x) > .01).any() else .05 for x in takes]
+    mid = float(np.median(loud))
+    meta = []
+    for n, (x, r, g) in enumerate(zip(takes, loud, gr)):
+        x *= min(2., max(.5, (mid / r) ** .6))      # šapat ostaje tiši, ali se čuje
+        p = folder / f"take{n:02d}.wav"
+        sf.write(p, x, sr)
+        meta.append([" ".join(lines[i]["say"] for i in g), str(p)])
+    (folder / "w_in.json").write_text(json.dumps({"lines": meta}), encoding="utf-8")
+    animate._sub([animate.HERE / "words.py", folder / "w_in.json", folder / "w_out.json", config.MODELS / "whisper"], 600)
+    per = json.loads((folder / "w_out.json").read_text())
+    t, words, wav = lead, [], [np.zeros(int(lead * sr), dtype=np.float32)]
+    for n, (x, ws, g) in enumerate(zip(takes, per, gr)):
+        own = [i for i in g for _ in lines[i]["say"].split()]
+        want = [PAUSE.get(w[0].rstrip("\"'”)")[-1:], 0) for w in ws]
+        want = [.6 if w[0].endswith("...") else z for w, z in zip(ws, want)]
+        y, ws = space(x, sr, ws, want)
+        y = _trim(y, sr)
+        words += [[w, round(t + a, 3), round(t + max(b, a + .05), 3), i] for (w, a, b), i in zip(ws, own)]
+        gap = tail if n == len(gr) - 1 else (BREAK if lines[g[-1]]["gap"] >= .4 else PAUSE["."])
+        wav += [y, np.zeros(int(gap * sr), dtype=np.float32)]
+        t += len(y) / sr + int(gap * sr) / sr
+    full = np.concatenate(wav)
+    dur, out = len(full) / sr, folder / "voice.wav"
+    k = min(1.15, dur / max_len)
+    if k > 1.005:            # malo predugo: ubrzaj cijeli snimak, visina glasa ostaje ista
+        sf.write(folder / "voice_raw.wav", full, sr)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(folder / "voice_raw.wav"), "-af", f"atempo={k:.4f}", str(out)], check=True, timeout=120)
+        words = [[w, round(a / k, 3), round(b / k, 3), i] for w, a, b, i in words]
+        dur = sf.info(out).duration
+    else:
+        sf.write(out, full, sr)
+    if dur > max_len + 2:
+        raise RuntimeError(f"Tekst je predug ({dur:.0f} s)")
+    for f in folder.glob("take[0-9][0-9].wav"):
+        f.unlink()
+    spans = [[min(w[1] for w in words if w[3] == i), max(w[2] for w in words if w[3] == i)] for i in range(len(lines))]
+    return words, spans, round(dur, 3), source

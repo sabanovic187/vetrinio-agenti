@@ -61,9 +61,11 @@ def check(s: dict) -> dict:
     for k in ("topic", "title", "look"):
         if not str(s.get(k) or "").strip():
             bad.append(f"missing {k}")
+    if s.get("narrator") not in ("man", "woman"):
+        bad.append('narrator must be "man" or "woman", the person who says "I" in the story and is seen in the pictures')
     if bad:
         raise ValueError("; ".join(bad))
-    return {"topic": str(s["topic"])[:120], "title": str(s["title"])[:90], "look": str(s["look"]), "lines": lines, "shots": shots}
+    return {"topic": str(s["topic"])[:120], "title": str(s["title"])[:90], "narrator": s["narrator"], "look": str(s["look"]), "lines": lines, "shots": shots}
 
 
 GUIDE = f"""You write one original scary story for a 45-55 second vertical video. One narrator, first person, calm voice, past tense.
@@ -77,6 +79,7 @@ What makes these stories work:
 - Fiction only, original. No gore, no violence, no self-harm, no harm to children, no real people or places, no known films or creepypastas.
 
 JSON: {{"topic": "...", "title": "video title, max 70 characters",
+"narrator": "man or woman: who says I in this story. The voice and the pictures follow it",
 "look": "how the people and the place look, used for every picture (hair, clothes, age, room)",
 "lines": [{{"say": "sentence, numbers as words", "gap": 0.25}}],
 "shots": [{{"at": "0", "move": "push", "fx": ["buzz"], "prompt": "what the picture shows"}}]}}
@@ -87,7 +90,7 @@ JSON: {{"topic": "...", "title": "video title, max 70 characters",
 
 
 def _example(e: dict) -> str:
-    return json.dumps({k: e[k] for k in ("topic", "title", "look", "lines", "shots")}, ensure_ascii=False)
+    return json.dumps({k: e[k] for k in ("topic", "title", "narrator", "look", "lines", "shots")}, ensure_ascii=False)
 
 
 def write_story(prof: dict, recent: list[str], topic: str | None) -> dict:
@@ -149,7 +152,7 @@ def review(s: dict, paths: list[str], folder: Path, model: str | None = None) ->
     want = "\n".join(f"{i}: {x['prompt']}  (narrator: {s['lines'][int(x['at'].split('.')[0])]['say']})" for i, x in enumerate(s["shots"]))
     v = openai_api.chat_json(
         "You check illustrations for a scary story video before it is published. Answer with JSON only.",
-        f"The sheet shows numbered pictures. What each one must show:\n{want}\n\nPeople and place: {s['look']}\n\n"
+        f"The sheet shows numbered pictures. What each one must show:\n{want}\n\nPeople and place: {s['look']}\nThe narrator is a {narrator(s)}. When the narrator is in a picture it must be that {narrator(s)}.\n\n"
         "List only pictures with a REAL problem a viewer would notice: the important thing is missing or wrong (wrong count, wrong person, twist not visible), "
         "the same person looks clearly different, broken anatomy, readable gibberish text, too dark to understand, gore. Small differences are fine.\n"
         'Return {"bad": [{"n": 3, "why": "...", "prompt": "full new description of that picture that avoids the problem"}]}, at most 5, or {"bad": []}.',
@@ -195,8 +198,9 @@ def build_ep(s: dict, paths: list[str], words: list, spans: list, dur: float) ->
             "card": s["lines"][0]["say"], "card_end": max(.5, spans[1][0] - .1)}
 
 
-def record(s: dict, prof: dict, folder: Path) -> tuple[list, list, float]:
-    return animate.record(s["lines"], folder, float(prof.get("voice_speed") or .9), str(prof.get("voice") or "af_heart"), MAX_LEN)
+def narrator(s: dict) -> str:
+    """Glas prati priču: pripovjedač je muškarac ili žena."""
+    return s["narrator"] if s.get("narrator") in ("man", "woman") else "woman"
 
 
 def render(ep: dict, folder: Path, out_mp4: Path, thumb: Path) -> None:

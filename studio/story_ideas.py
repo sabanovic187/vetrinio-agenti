@@ -1,6 +1,6 @@
 """Zaliha gotovih jezivih priča (ručno napisane, sa slikom za svaki kadar). Server ih troši redom, bez AI pisca.
 
-tema | naslov videa
+tema | naslov videa | man ili woman (ko priča; po tome se bira glas)
 look: kako izgledaju ljudi i mjesto (dodaje se svakoj slici)
 @pokret [efekti] | opis slike        -> kadar koji počinje sa sljedećom rečenicom
 ^riječ pokret [efekti] | opis slike  -> rez usred prethodne rečenice, na toj riječi
@@ -15,7 +15,7 @@ FX = ("knock", "creak", "heartbeat", "buzz", "ding", "static", "sting", "swell",
 LIGHTS = ("flicker", "glitch")
 
 TEXT = """
-someone singing on the baby monitor | She Was Singing to Our Baby. My Wife Was at the Store.
+someone singing on the baby monitor | She Was Singing to Our Baby. My Wife Was at the Store. | man
 look: The father is a man in his thirties with short brown hair, a beard and a grey t-shirt. The house is a cozy suburban home at night. The baby monitor is a small white handheld device with a round speaker and a little screen glowing green.
 @push static glitch | Close-up of a white baby monitor glowing green on a dark kitchen counter, a steaming mug beside it
 What did you hear on the baby monitor that made you run? /
@@ -45,7 +45,7 @@ And I could see her, standing right behind me. /
 @push hush breath | Green night vision close-up of a pale woman with long black hair over her face, holding one thin finger to her lips
 She put one finger to her lips.
 
-the husband at the door | My Husband Was at the Door. He Was Also in Bed.
+the husband at the door | My Husband Was at the Door. He Was Also in Bed. | woman
 look: The husband is a man in his thirties with messy black hair and blue striped pajamas. The wife has shoulder-length red hair and a white nightshirt. Suburban house at night.
 @push buzz | A phone glowing on a nightstand in a dark bedroom, beside a small lamp
 What did your doorbell camera show you at three in the morning? /
@@ -74,7 +74,7 @@ And next to me, the breathing stopped. /
 And something said, in my husband's voice. /
 Who are you talking to?
 
-the blanket for room twelve | The Empty Room That Called Every Night
+the blanket for room twelve | The Empty Room That Called Every Night | woman
 look: The receptionist is a young woman with a dark ponytail, round glasses and a green hotel vest. A small old hotel with brown wooden walls, red carpet and yellow lamps. The old man is very thin with a white beard and a grey cardigan.
 @push buzz | An old red telephone on a wooden hotel reception desk at night, a single yellow lamp
 What happened on your night shift that made you quit? /
@@ -105,7 +105,7 @@ Last night, I fell asleep at my desk. It was freezing. /
 @crash sting | The receptionist waking up at the desk, eyes wide with fear, a red blanket wrapped around her shoulders
 When I woke up, I had a blanket on my shoulders.
 
-the extra plate at grandma's table | Grandma Always Set One Extra Plate
+the extra plate at grandma's table | Grandma Always Set One Extra Plate | man
 look: The narrator is a young man with curly brown hair and a dark green sweater. The little girl is six, with two blond braids and a red dress. An old country house dining room with a long wooden table, candles and flowered wallpaper.
 @push | An old dining table with candles and plates at night, one empty wooden chair in the middle, flowered wallpaper
 What family rule did you understand too late? /
@@ -134,7 +134,7 @@ And she said, on you. /
 @push hush breath | Close-up of two long grey shadow hands resting on the young man's shoulders, his terrified eyes looking sideways
 And then I understood why my legs had gone numb.
 
-the elevator full of people | The Elevator Was Full. Nobody Was Breathing.
+the elevator full of people | The Elevator Was Full. Nobody Was Breathing. | woman
 look: The narrator is a woman in her twenties with short black hair, a blue coat and a brown shoulder bag. An old apartment building with green walls. The people in the elevator wear old grey coats and always face the back wall.
 @push ding | Closed old metal elevator doors in a dim green hallway at night, a round button glowing orange
 What did you see in the elevator that made you take the stairs? /
@@ -163,7 +163,7 @@ And then I heard it. Ding. /
 @crash sting | Open wardrobe doors in a dark bedroom, bright yellow elevator light inside, eight people in grey coats standing in it facing us, their faces completely in shadow, one empty gap in the middle
 It came from my bedroom closet.
 
-dad's last voicemail | My Dad's Last Voicemail Changed
+dad's last voicemail | My Dad's Last Voicemail Changed | woman
 look: The narrator is a woman in her thirties with long brown hair, a mustard yellow sweater and jeans. A small house in the evening with warm lamps and dark windows.
 @push buzz | A phone lying on a kitchen table in the evening, its screen glowing softly, an empty cup beside it
 What was the last voicemail your dad ever left you? /
@@ -191,7 +191,7 @@ And from the top of the stairs, I heard my dad's voice. /
 @crash sting | A tall dark figure of an older man at the top of the staircase, glasses reflecting light, a smile that is too wide, one hand on the railing
 Hi honey. You're home.
 
-photos taken while I slept | Somebody Was Taking Photos of Me Sleeping
+photos taken while I slept | Somebody Was Taking Photos of Me Sleeping | woman
 look: The narrator is a young woman with a blond bob haircut and a light purple pajama top. A small bedroom with a white bed, a wooden door and blue moonlight.
 @push buzz | A phone on a white pillow in a dark bedroom, its screen glowing
 What did you find on your phone that you never took? /
@@ -220,7 +220,7 @@ And it was filmed from the ceiling. /
 @crash sting | View from a bed looking straight up at a dark bedroom ceiling, a pale thin person with long limbs pressed flat against the ceiling, holding a small glowing light, face hidden in shadow
 So I looked up.
 
-the man in my daughter's drawings | My Daughter Kept Drawing the Same Man
+the man in my daughter's drawings | My Daughter Kept Drawing the Same Man | woman
 look: The mother has dark brown hair in a loose bun and a grey cardigan. The daughter is five, with black curly hair and yellow pajamas. The children's drawings are simple crayon drawings on white paper.
 @push | A child's crayon drawing on white paper of a small house and a happy family of stick figures, crayons around it, lamp light
 What did your child draw that made you lock the doors? /
@@ -247,7 +247,7 @@ She said, Mommy. Count the feet. /
 @crash sting heartbeat | Close-up of a child's crayon drawing, the end of a big bed with a blue blanket, and six bare feet sticking out from under it in a row, the two in the middle long and black
 Six.
 
-footprints in the snow | There Were Footprints to My Cabin. None Going Back.
+footprints in the snow | There Were Footprints to My Cabin. None Going Back. | man
 look: The narrator is a man in his forties with a red beard, a black wool hat and a green winter jacket. His brother is a big man with a brown beard and an orange jacket. A small wooden cabin in a snowy pine forest.
 @push | A single line of footprints in fresh snow leading from a dark pine forest to a small wooden cabin with one lit window, early blue morning
 What did you find in the snow that made you leave? /
@@ -277,7 +277,7 @@ Last night, it snowed here too. /
 @crash sting | A line of footprints in fresh snow crossing a suburban garden from the dark street and ending right at a front door with a welcome mat, warm light from the house
 And this time, they go in.
 
-the cat that came back | Our Cat Came Home. Then the Vet Called.
+the cat that came back | Our Cat Came Home. Then the Vet Called. | man
 look: The narrator is a man in his thirties with glasses, short black hair and a brown sweater. The cat is a big orange cat with one torn ear and a blue collar. A cozy small house in the evening.
 @push | A big orange cat with a torn ear and a blue collar sitting on a doorstep at night, seen from behind, eyes hidden, light from the open door
 When did you realize that it wasn't your pet? /
@@ -313,8 +313,8 @@ def parse(text: str) -> list[dict]:
     out = []
     for block in re.split(r"\n\s*\n", text.strip()):
         rows = [r.strip() for r in block.splitlines() if r.strip()]
-        topic, title = (x.strip() for x in rows[0].split("|"))
-        e = {"topic": topic, "title": title, "look": rows[1].split(":", 1)[1].strip(), "lines": [], "shots": []}
+        topic, title, who = (x.strip() for x in rows[0].split("|"))
+        e = {"topic": topic, "title": title, "narrator": who, "look": rows[1].split(":", 1)[1].strip(), "lines": [], "shots": []}
         for r in rows[2:]:
             if r[0] in "@^":
                 head, prompt = (x.strip() for x in r[1:].split("|", 1))

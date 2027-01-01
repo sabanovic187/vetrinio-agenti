@@ -198,7 +198,7 @@ def _job_out(j: dict) -> dict:
     return {"id": j["id"], "status": j["status"], "step": j["step"], "topic": j["topic"], "title": j["title"],
             "error": j["error"], "created_at": j["created_at"], "updated_at": j["updated_at"],
             "has_video": bool(j["video"]), "image_source": j["image_source"],
-            "youtube": s.get("youtube"), "title_card": s.get("title_card"), "sources": s.get("sources", []),
+            "voice": s.get("voice") if isinstance(s.get("voice"), str) else None, "youtube": s.get("youtube"), "title_card": s.get("title_card"), "sources": s.get("sources", []),
             "lines": [l.get("say", "") for l in s.get("lines", [])]}
 
 

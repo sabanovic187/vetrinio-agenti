@@ -122,6 +122,14 @@ def web_json(system: str, user: str, model: str | None = None, timeout: float = 
         raise OpenAIError(f"Provjera činjenica nije vratila ispravan JSON: {e}") from e
 
 
+def speech(model: str, voice: str, system: str, user: str, timeout: float = 180) -> dict:
+    """Glas s glumom (gpt-audio preko chat/completions). Vraća {"wav": bajtovi, "transcript": šta je stvarno rečeno}."""
+    data = _post("/chat/completions", {"model": model, "modalities": ["text", "audio"], "audio": {"voice": voice, "format": "wav"},
+                                       "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}, timeout)
+    a = (data["choices"][0]["message"].get("audio") or {})
+    return {"wav": base64.b64decode(a.get("data") or ""), "transcript": a.get("transcript") or ""}
+
+
 def image(prompt: str, out_path: str, size: str = "1024x1536") -> str:
     s = config.settings()
     payload = {"model": s["image_model"], "prompt": prompt, "size": size, "quality": s["image_quality"], "n": 1}

@@ -314,3 +314,43 @@ def test_story_review_only_lists_valid_pictures(monkeypatch, tmp_path):
         Image.new("RGB", (64, 96)).save(paths[-1])
     monkeypatch.setattr(openai_api, "chat_json", lambda *a, **k: {"bad": [{"n": 2, "prompt": "x" * 40}, {"n": 99, "prompt": "x" * 40}, {"n": "?"}, {"n": 1, "prompt": ""}]})
     assert sm.review(s, paths, tmp_path) == {2: "x" * 40}
+
+
+def test_narrator_gender_follows_story():
+    from studio import actor, story_maker as sm
+    for e in sm.READY:
+        man = any(w in e["look"] for w in ("father is a man", "narrator is a man", "narrator is a young man"))
+        assert sm.narrator(sm.check(e)) == ("man" if man else "woman"), e["title"]
+    assert not set(actor.VOICES["man"]) & set(actor.VOICES["woman"])
+    with pytest.raises(ValueError, match="narrator"):
+        sm.check({**sm.READY[0], "narrator": None})
+
+
+def test_actor_retries_wrong_words(monkeypatch):
+    """Ako glumac promijeni riječi, snima se ponovo; nikad ne prolazi pogrešan tekst."""
+    import io
+    import numpy as np
+    import soundfile as sf
+    from studio import actor, openai_api
+    b = io.BytesIO()
+    sf.write(b, np.zeros(24000, dtype="float32"), 24000, format="WAV")
+    said = ["Sure! It was my husband.", "It was my husband."]
+    monkeypatch.setattr(openai_api, "speech", lambda *a, **k: {"wav": b.getvalue(), "transcript": said.pop(0)})
+    assert len(actor._act("It was my husband.", "", "", "story", "marin")[0]) == 24000 and not said
+    monkeypatch.setattr(openai_api, "speech", lambda *a, **k: {"wav": b.getvalue(), "transcript": "Something else."})
+    with pytest.raises(RuntimeError):
+        actor._act("It was my husband.", "", "", "story", "marin")
+
+
+def test_pauses_follow_punctuation():
+    """Tačka dobije dužu tišinu od zareza, a vremena riječi prate pomjeren zvuk."""
+    import numpy as np
+    from studio import actor
+    sr = 24000
+    tone = lambda s: (.3 * np.sin(np.arange(int(s * sr)) * .05)).astype("float32")
+    gap = np.zeros(int(.06 * sr), dtype="float32")
+    x = np.concatenate([tone(.4), gap, tone(.4), gap, tone(.4)])
+    y, ws = actor.space(x, sr, [["one,", 0, .4], ["two.", .46, .86], ["three", .92, 1.32]], [actor.PAUSE[","], actor.PAUSE["."], 0])
+    g1, g2 = ws[1][1] - ws[0][2], ws[2][1] - ws[1][2]
+    assert abs(len(y) / sr - (1.32 + .14 + .36)) < .05
+    assert g2 > g1 + .15 and abs(ws[2][1] - 1.42) < .05

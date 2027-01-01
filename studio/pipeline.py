@@ -82,14 +82,14 @@ def run(job_id: int, write_fn=None, image_fn=None) -> None:
 
 def _run_anim(job_id: int, job: dict, office: dict, prof: dict, folder) -> None:
     """Chuck Goes First: scenarij (više prijedloga + kritičar) -> glas -> režija -> pregled sličica -> crtanje."""
-    from . import animate, chuck_writer
+    from . import actor, animate, chuck_writer
     db.set_job(job_id, status="working", step="script", error=None, image_source="kod")
     spec = json.loads(job["script"]) if job["script"] else None
     if not spec or "direction" not in spec:   # nema scenarija ili je iz starog stila
         spec = chuck_writer.write(prof, recent_topics(office["id"]), job["topic"])
         db.set_job(job_id, script=json.dumps(spec, ensure_ascii=False), title=spec["youtube"]["title"])
     db.set_job(job_id, step="voice")
-    words, spans, dur = animate.record(spec["lines"], folder)
+    words, spans, dur, spec["voice"] = actor.record(spec["lines"], folder, "chuck", 44.0)
     ep = animate.build_ep(spec, words, spans, dur)
     if not spec.get("reviewed"):
         db.set_job(job_id, step="images")
@@ -105,7 +105,7 @@ def _run_anim(job_id: int, job: dict, office: dict, prof: dict, folder) -> None:
             except Exception as e:  # noqa: BLE001
                 print("ispravka režije odbačena:", e, flush=True)
                 spec["direction"] = old
-        db.set_job(job_id, script=json.dumps(spec, ensure_ascii=False))
+    db.set_job(job_id, script=json.dumps(spec, ensure_ascii=False))
     db.set_job(job_id, step="render")
     mp4, thumb = folder / "short.mp4", folder / "thumb.jpg"
     animate.render(ep, folder, mp4, thumb)
@@ -115,7 +115,7 @@ def _run_anim(job_id: int, job: dict, office: dict, prof: dict, folder) -> None:
 
 def _run_story(job_id: int, job: dict, office: dict, prof: dict, folder, image_fn=None) -> None:
     """Jezive priče: priča iz zalihe (ili AI + urednik) -> slike -> pregled slika -> glas -> montaža."""
-    from . import story_maker as sm
+    from . import actor, story_maker as sm
     db.set_job(job_id, status="working", step="script", error=None)
     spec = json.loads(job["script"]) if job["script"] else None
     if not spec or "shots" not in spec:
@@ -139,7 +139,8 @@ def _run_story(job_id: int, job: dict, office: dict, prof: dict, folder, image_f
             print("pregled slika preskočen:", e, flush=True)   # slike već postoje, video ide dalje
     db.set_job(job_id, image_source=source, openai_images=n_openai, script=json.dumps(spec, ensure_ascii=False))
     db.set_job(job_id, step="voice")
-    words, spans, dur = sm.record(spec, prof, folder)
+    words, spans, dur, spec["voice"] = actor.record(spec["lines"], folder, sm.narrator(spec), sm.MAX_LEN)
+    db.set_job(job_id, script=json.dumps(spec, ensure_ascii=False))
     db.set_job(job_id, step="render")
     mp4, thumb = folder / "short.mp4", folder / "thumb.jpg"
     sm.render(sm.build_ep(spec, paths, words, spans, dur), folder, mp4, thumb)
