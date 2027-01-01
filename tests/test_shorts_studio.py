@@ -197,6 +197,9 @@ def test_chuck_writer_flow(monkeypatch):
         if system == cw.CRITIC:
             calls.append("critic"); two = "SCRIPT 1:" in user
             return {"scores": [6, 9] if two else [6], "best": 1 if two else 0, "notes": ["x"]}
+        if system == cw.VIEWER:
+            calls.append("viewer"); lost = calls.count("viewer") == 1
+            return {"lines": [{"i": i, "clear": not (lost and i == 5), "follows": True} for i in range(len(g["lines"]))], "ideas": 1, "one_story": True}
         if system == cw.guide():
             calls.append("direct"); return copy.deepcopy(g["direction"] if "REJECTED" in user else broken)
         if '"ideas"' in user:
@@ -205,7 +208,7 @@ def test_chuck_writer_flow(monkeypatch):
     monkeypatch.setattr(openai_api, "chat_json", chat)
     monkeypatch.setattr(openai_api, "web_json", lambda *a, **k: {"errors": [], "sources": [{"title": "NASA", "url": "https://nasa.gov"}]})
     s = cw.write({"topics_seed": []}, ["old topic"], None)
-    assert calls == ["ideas", "write", "critic", "write", "critic", "direct", "direct"]
+    assert calls == ["write", "critic", "viewer", "write", "viewer", "critic", "direct", "direct"]
     assert s["score"] == 9 and s["sources"] and s["youtube"]["title"] == g["title"]
     json.dumps(s)
     assert cw.review(s, "x.jpg", {}) is None
@@ -227,3 +230,27 @@ def test_openai_json_word_always_present(monkeypatch):
                         {"choices": [{"message": {"content": "{}"}}]})
     openai_api.chat_json("You are an editor.", "Rewrite this.", model="m")
     assert "json" in str(sent[0]["messages"]).lower()
+
+
+def test_chuck_writer_refuses_script_nobody_understands(monkeypatch):
+    import copy
+    from studio import chuck_writer as cw, chuck_examples as ce, openai_api
+    g = ce.GRAVITY
+    script = {**{k: copy.deepcopy(g[k]) for k in ("topic", "title", "lines")}, "facts": [], "description": "d", "tags": []}
+    def chat(system, user, model=None, images=None, timeout=0):
+        if system == cw.CRITIC:
+            return {"scores": [9, 9] if "SCRIPT 1:" in user else [9], "best": 0, "notes": []}
+        if system == cw.VIEWER:
+            return {"lines": [{"i": i, "clear": True, "follows": True} for i in range(len(g["lines"]))], "ideas": 6, "one_story": False}
+        return {"scripts": [copy.deepcopy(script)]} if '"scripts"' in user else copy.deepcopy(script)
+    monkeypatch.setattr(openai_api, "chat_json", chat)
+    with pytest.raises(ValueError, match="jasan"):
+        cw.write_script({}, [], None)
+
+
+def test_chuck_idea_bank():
+    from studio import chuck_writer as cw
+    from studio.chuck_ideas import IDEAS
+    assert len({i[0] for i in IDEAS}) == len(IDEAS) >= 18
+    assert {x["topic"] for x in cw.bank([i[0] for i in IDEAS[:-2]])} == {i[0] for i in IDEAS[-2:]}
+    assert len(cw.bank([])) == 3

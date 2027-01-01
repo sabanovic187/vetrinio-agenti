@@ -1,25 +1,37 @@
 """Pisac za Chuck Goes First. Cilj: nijedan dosadan scenarij.
-1) 12 ideja, kritičar bira 3 najbolje  2) kompletan scenarij za svaku  3) strogi kritičar boduje, rečenicu po rečenicu
-4) prerada dok ne prođe  5) provjera činjenica na internetu  6) režija (kadrovi) i pregled sličica."""
+1) tri ideje iz banke (ili nove)  2) kompletan scenarij za svaku  3) strogi kritičar boduje
+4) "svježi gledalac" čita prvi put: razumije li svaku rečenicu i slijedi li iz prethodne; ako ne, prerada
+5) provjera činjenica na internetu  6) režija (kadrovi) i pregled sličica."""
 from __future__ import annotations
 
 import json
+import random
 import re
 
 from . import animate, openai_api
 from .chuck_examples import ALL, GRAVITY, HOLE
+from .chuck_ideas import IDEAS
 
 MODEL = "gpt-5.5"
-PASS = 8.5
+PASS = 8.0
 WORDS = (78, 112)
 
 SHOW = """THE SHOW: "Chuck Goes First", a vertical YouTube Short, about 30 seconds, flat 2D cartoon with a fast, dry narrator.
 One impossible "what if" question. Chuck (ordinary guy, orange hoodie, far too confident) tries it first. His dachshund goes through the same thing and is usually smarter.
 The pleasure: real science that turns out FUNNIER or STRANGER than you guessed, and a small story about a person making one bad decision.
 
-WHAT MAKES PEOPLE STAY (this matters more than anything else):
+RULE NUMBER ONE, ONE SIMPLE STORY. Above jokes, above facts:
+- ONE situation from the first line to the last. Chuck wants ONE thing. The whole episode is him trying to get it. If you can't tell the story to a friend in two sentences, it is the wrong story.
+- Every line follows from the line before it. Test: put "so", "but" or "then" in front of it, and it must make sense. If a line could be removed or moved somewhere else, delete it.
+- ONE scientific idea, told once, in simple words, and everything that goes wrong comes from that one idea. Never add a second or third effect just because it is true.
+- Nobody and nothing appears out of nowhere. An object or place that matters is mentioned before it matters.
+- Plain sentences you would really say out loud to a friend. They make sense even with the eyes closed. No compressed, clever or poetic wording.
+  A REAL REJECTED EPISODE: "What if Chuck became ant-sized at breakfast?" started well, then jumped from crumbs, to a table edge that "looks over dog country", to air that "is basically syrup", to a parachute, to milk as "invisible plastic wrap", to a giant spoon. Six different ideas, no story, viewers had no clue what was going on. Never do this.
+  HOW IT SHOULD FLOW: he jumps into the hole, so he falls, so he goes very fast, so he flies out the other side, but he didn't grab the edge, so he falls back in, forever. One thing leads to the next.
+
+WHAT MAKES PEOPLE STAY:
 - The first line is the question, maximum 12 words, and you can picture it instantly. Second line is exactly "Chuck goes first."
-- It is a STORY, not a list of facts. Chuck wants something, does exactly the thing he should not, and it goes wrong in three stages, each worse. Join the lines with BUT and SO, never with "and then, and also".
+- It is a STORY, not a list of facts. Chuck wants something, does exactly the thing he should not, and the SAME problem gets worse in three steps. Join the lines with BUT and SO, never with "and then, and also".
 - A surprise at least every 5 seconds. The viewer's own guess must turn out WRONG at least once (everybody jumps, and Earth moves less than an atom; the real disaster is the airport).
 - Something set up early returns at the end (the coffee, the dog, the edge he should have grabbed).
 - Jokes come from character and understatement: "Chuck would like to change his answer." "The dog grabbed the edge." Never puns, never "epic fail", never "spoiler alert", never explaining the joke.
@@ -110,9 +122,16 @@ JSON: {{"ideas": [{{"question": "", "expect": "", "truth": "", "decision": "", "
     return sorted(xs, key=lambda i: float(i.get("surprise") or 0) * 1.5 + float(i.get("story") or 0) - float(i.get("swipe") or 50) / 10, reverse=True)[:3]
 
 
+def bank(recent) -> list[dict]:
+    """Tri nasumične ideje iz banke koje kanal još nije imao."""
+    used = " | ".join(recent).lower()
+    free = [i for i in IDEAS if i[0].lower() not in used and i[1].lower() not in used]
+    return [dict(zip(("topic", "question", "story", "places"), i)) for i in random.sample(free, min(3, len(free)))]
+
+
 CRITIC = """You are the toughest editor of YouTube Shorts. You have seen a thousand "what if" videos and you are bored. You did not write this and owe the writer nothing.
 Read it as a viewer with a thumb on the screen. For every line decide: stay, or swipe. Most first drafts deserve 5 or 6. 8.5 means you would send it to a friend. 10 almost never happens.
-Judge: hook (do I NEED the answer?), surprise (was my guess wrong?), story (one decision, three stages, each worse, cause and effect), funny (did a line actually make you smile? quote it), ending (is the last beat the best one?), clarity (understood on first listen)."""
+Judge: hook (do I NEED the answer?), surprise (was my guess wrong?), story (one decision, three stages, each worse, cause and effect), funny (did a line actually make you smile? quote it), ending (is the last beat the best one?), clarity (understood on first listen). A script that jumps between unrelated things gets at most 5, however funny or clever the lines are."""
 
 
 def critique(scripts, prof) -> dict:
@@ -130,6 +149,31 @@ JSON: {{"scores": [one number 0-10 per script], "best": index of the best script
 "funniest": "the line that made you smile", "notes": ["3-6 concrete orders for rewriting the best script: which line, what is wrong, what should happen instead"]}}""", prof, ok)
 
 
+VIEWER = """You are a normal person, tired, scrolling on the phone, English is your second language. You hear this 30 second story once, without rewinding. You know nothing about the topic and you are not trying to be nice."""
+
+
+def first_listen(s, prof) -> list[str]:
+    """Svježi gledalac čuje priču prvi put. Vraća spisak nejasnih rečenica i skokova (prazno = prolazi)."""
+    n = len(s["lines"])
+
+    def ok(r):
+        rows = {int(x["i"]): x for x in r["lines"]}
+        if set(rows) != set(range(n)):
+            raise ValueError(f"answer for every line 0..{n - 1}")
+        r["lines"] = [rows[i] for i in range(n)]
+        return r
+    r = _fixed(VIEWER, f"""Listen to the story, line by line:
+{chr(10).join(f"{i}. {l['say']}" for i, l in enumerate(s['lines']))}
+For each line: "clear" = did you understand at once what it means, in normal words? "follows" = does it come naturally out of what you already heard, or did the story suddenly jump to something else? (A surprise that is explained by the story is fine. Lines 0, 1 and the last one always follow.)
+Then retell the story in two sentences and say how many DIFFERENT problems or ideas it contained.
+JSON: {{"lines": [{{"i": 0, "clear": true, "follows": true, "why": "only if something is false"}}], "retell": "", "ideas": 1, "one_story": true}}""", prof, ok)
+    bad = [f"line {x['i']} \"{s['lines'][x['i']]['say']}\": {'not understood' if not x.get('clear') else 'does not follow from the story'}. {x.get('why', '')}"
+           for x in r["lines"] if not (x.get("clear") and x.get("follows"))]
+    if not r.get("one_story") or float(r.get("ideas") or 1) > 2:
+        bad.insert(0, f"this is not one story but {r.get('ideas')} separate ideas. Keep only the best one and cut everything else")
+    return bad
+
+
 def fact_check(s, prof) -> dict:
     sys_ = "You check the science of a comedy Short. Recalculate every number yourself and look up what you can. Comic exaggeration about Chuck's feelings is fine, false physics, biology or numbers are not."
     usr = f"""{json.dumps({'title': s['title'], 'lines': [l['say'] for l in s['lines']], 'facts': s['facts']}, ensure_ascii=False)}
@@ -142,8 +186,21 @@ Answer only with JSON: {{"errors": [{{"line": 0, "wrong": "what is false", "fix"
 
 
 def write_script(prof, recent, topic) -> dict:
+    """Dva kruga ideja. Scenarij koji gledalac ne razumije ne ide dalje, ni kad je duhovit."""
+    why = ""
+    for _ in range(2):
+        best, why = _round(prof, recent, topic)
+        if best:
+            return best
+        print("krug ideja odbačen:", why, flush=True)
+    raise ValueError(f"Nijedan scenarij nije bio dovoljno jasan i zanimljiv, pokreni ponovo. ({why[:250]})")
+
+
+def _round(prof, recent, topic) -> tuple[dict | None, str]:
     sys_ = f"{SHOW}\n\n{SHOW_EXAMPLES}"
-    picks = ideas(prof, recent, topic)
+    picks = [] if topic else bank(recent)
+    if len(picks) < 3:
+        picks = (picks + ideas(prof, recent, topic))[:3]
 
     def three(r):
         out, errs = [], []
@@ -155,35 +212,49 @@ def write_script(prof, recent, topic) -> dict:
         if not out:
             raise ValueError(" | ".join(errs) or "no scripts")
         return out
-    scripts = _fixed(sys_, f"""Write one complete script for EACH of these ideas. Change the idea if you find something funnier, as long as it stays true.
+    scripts = _fixed(sys_, f"""Write one complete script for EACH of these ideas. "story" is only an outline: tell it in your own simple words, and drop any step that does not grow out of the step before it. Keep the surprise and the ending. Copy "topic" unchanged into your script.
 {json.dumps(picks, ensure_ascii=False, indent=1)}
 JSON: {{"scripts": [script, script, script]}}, every script in this format:\n{SCRIPT_FORMAT}""", prof, three)
     c = critique(scripts, prof)
     best, score, notes = scripts[c["best"]], c["scores"][c["best"]], c
-    for _ in range(3):
-        if score >= PASS:
+    unclear = first_listen(best, prof)
+    for _ in range(4):
+        if score >= PASS and not unclear:
             break
-        new = _fixed(sys_, f"""This script scored {score}/10. It is not allowed on the channel below {PASS}.
+        orders = ([f"FIRST OF ALL, a viewer got lost here: {json.dumps(unclear, ensure_ascii=False)}. Fix this by making the story simpler, not by adding explanations."] if unclear else []) + (
+            [f"The editor scored it {score}/10 and would swipe at: {notes.get('swipe_line')}. Orders: {json.dumps(notes.get('notes'), ensure_ascii=False)}"] if score < PASS else [])
+        new = _fixed(sys_, f"""This script is not good enough for the channel yet.
 {json.dumps(best, ensure_ascii=False)}
-The editor would swipe at: {notes.get('swipe_line')}
-Orders: {json.dumps(notes.get('notes'), ensure_ascii=False)}
-Keep what is funny ({notes.get('funniest')}), rewrite the rest without mercy. Return the whole script in this format:\n{SCRIPT_FORMAT}""", prof, check_script)
+{chr(10).join(orders)}
+Keep what is funny ({notes.get('funniest')}) only if it belongs to the story. Keep "topic" unchanged. Return the whole script in this format:\n{SCRIPT_FORMAT}""", prof, check_script)
+        lost = first_listen(new, prof)
         n = critique([best, new], prof)
-        best, score, notes = [best, new][n["best"]], n["scores"][n["best"]], n
+        if len(lost) < len(unclear) or (len(lost) == len(unclear) and n["best"] == 1):   # jasnoća ima prednost pred dosjetkom
+            best, unclear, score = new, lost, n["scores"][1]
+        else:
+            score = n["scores"][0]
+        notes = n
+    if unclear or score < PASS - .5:
+        return None, f"ocjena {score}; " + "; ".join(unclear)
+    best["sources"] = []
     for _ in range(2):
         f = fact_check(best, prof)
-        best["sources"] = [x for x in (f.get("sources") or []) if isinstance(x, dict) and str(x.get("url", "")).startswith("http")][:5]
+        src = [x for x in (f.get("sources") or []) if isinstance(x, dict) and str(x.get("url", "")).startswith("http")][:5]
+        best["sources"] = src or best["sources"]
         if not f.get("errors"):
             break
         src = best["sources"]
-        best = _fixed(sys_, f"""A fact checker found errors. Correct them, keep the jokes, the rhythm and the length.
+        best = _fixed(sys_, f"""A fact checker found errors. Correct them, keep the story, the simple words and the length.
 {json.dumps(best, ensure_ascii=False)}\nERRORS: {json.dumps(f['errors'], ensure_ascii=False)}\nReturn the whole script in this format:\n{SCRIPT_FORMAT}""", prof, check_script)
         best["sources"] = src
+        unclear = first_listen(best, prof)
+        if unclear:
+            return None, "poslije ispravke činjenica više nije jasno: " + "; ".join(unclear)
     else:
         if fact_check(best, prof).get("errors"):
-            raise ValueError("Scenarij ni nakon dvije ispravke ne prolazi provjeru činjenica, pokreni video ponovo")
+            return None, "ne prolazi provjeru činjenica"
     best["score"] = score
-    return best
+    return best, ""
 
 
 def guide() -> str:
