@@ -142,6 +142,37 @@ async function render() {
 const DAYS = ["ned","pon","uto","sri","čet","pet","sub"];
 const planTxt = p => { const d = new Date(p.replace(" ", "T")); return `${DAYS[d.getDay()]} ${d.getDate()}.${d.getMonth()+1}. u ${p.slice(11)}`; };
 
+// Gotovi videi s računara: za svaki video tri fajla istog imena (.mp4, .jpg, .json); u .json piše kanal i planirani datum.
+let UPLOADING = false;
+window.addEventListener("beforeunload", e => { if (UPLOADING) e.preventDefault(); });
+async function importFiles(files) {
+  const g = {};
+  for (const f of files) { const m = f.name.match(/^(.+)\.(mp4|jpg|json)$/i); if (m) (g[m[1]] ??= {})[m[2].toLowerCase()] = f; }
+  const all = Object.entries(g).filter(([, x]) => x.mp4 && x.jpg && x.json), bad = [];
+  if (!all.length) return alert("Izaberi sve fajlove iz foldera: uz svaki .mp4 idu .jpg i .json istog imena.");
+  let box = $("#pcbox"); if (!box) { box = document.createElement("div"); box.id = "pcbox"; box.className = "card";
+    box.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:9;max-width:360px"; document.body.append(box); }
+  let ok = 0, had = 0; UPLOADING = true;
+  for (const [i, [name, x]] of all.entries()) {
+    box.textContent = `Prenosim ${i + 1} od ${all.length}… Ne zatvaraj ovu stranicu.`;
+    try {
+      const meta = JSON.parse(await x.json.text()), office = ME.offices.some(o => o.id === meta.office) ? meta.office : OFFICE;
+      let r;
+      for (let k = 0; k < 3; k++) {
+        const fd = new FormData(); fd.append("video", x.mp4); fd.append("thumb", x.jpg); fd.append("meta", JSON.stringify(meta));
+        try { r = await fetch(`/api/office/${office}/import`, {method:"POST", body:fd, credentials:"same-origin"}); } catch { r = null; }
+        if (r && r.status < 500) break;
+        await new Promise(z => setTimeout(z, 4000));
+      }
+      if (r && r.ok) ok++; else if (r && r.status === 409) had++;
+      else { let d = {}; try { d = await r.json(); } catch {} bad.push(`${name}: ${d.detail || "nije preneseno"}`); if (r && r.status === 401) break; }
+    } catch (e) { bad.push(`${name}: ${e.message}`); }
+  }
+  UPLOADING = false;
+  box.innerHTML = `<b>Preneseno: ${ok}</b>${had ? `<div>Već u studiju: ${had}</div>` : ""}${bad.length ? `<div class="err">${bad.slice(0, 8).map(esc).join("<br>")}</div>` : ""}<div class="row" style="margin-top:8px"><button class="ghost">U redu</button></div>`;
+  $("button", box).onclick = () => box.remove(); render();
+}
+
 function videosView(s) {
   const pc = s.jobs.filter(j => j.origin).sort((a, b) => a.planned < b.planned ? -1 : 1), own = s.jobs.filter(j => !j.origin);
   const jobs = (FROM === "pc" ? pc : FROM === "st" ? own : [...own, ...pc]).map(j => {
@@ -169,10 +200,13 @@ function videosView(s) {
       ${s.office.telegram ? `<span class="pill on">Telegram povezan</span>` : `<button class="ghost" id="tg">Poveži Telegram</button>`}</div>
     <div class="card row" style="margin-bottom:16px">
       <input id="topic" placeholder="Tema (opcionalno) — npr. 'doorbell camera at 4am'. Prazno = agent bira sam." style="flex:1;min-width:240px">
-      <button id="mk">Napravi video</button></div>
+      <button id="mk">Napravi video</button>
+      <button class="ghost" id="addpc">💻 Dodaj gotove videe</button><input type="file" id="pcf" multiple accept=".mp4,.jpg,.json" class="hidden"></div>
     ${pc.length ? `<div class="tabs" id="from"><button data-f="">Svi (${s.jobs.length})</button><button data-f="st">🏢 Studio (${own.length})</button><button data-f="pc">💻 Računar (${pc.length})</button></div>` : ""}
     <div class="grid">${jobs || `<div class="mute">Još nema videa.</div>`}</div>`;
   document.querySelectorAll("#from button").forEach(b => { b.classList.toggle("on", b.dataset.f === FROM); b.onclick = () => { FROM = b.dataset.f; videosView(s); }; });
+  $("#addpc").onclick = () => UPLOADING ? alert("Prenos već traje.") : $("#pcf").click();
+  $("#pcf").onchange = e => importFiles([...e.target.files]);
   $("#mk").onclick = async () => { try { await api(`/api/office/${OFFICE}/job`, {method:"POST", body:{topic:$("#topic").value}}); render(); } catch (e) { alert(e.message); } };
   if ($("#tg")) $("#tg").onclick = async () => { try { const r = await api(`/api/office/${OFFICE}/telegram`, {method:"POST"}); window.open(r.url, "_blank"); } catch (e) { alert(e.message); } };
   document.querySelectorAll("[data-ok],[data-no]").forEach(b => b.onclick = async () => {
