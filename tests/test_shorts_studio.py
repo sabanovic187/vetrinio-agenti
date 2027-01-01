@@ -191,6 +191,7 @@ def test_chuck_writer_flow(monkeypatch):
     calls = []
     broken = copy.deepcopy(g["direction"]); broken["shots"][0]["set"] = "nowhere"
     def chat(system, user, model=None, images=None, timeout=0):
+        assert "json" in user.lower()
         if images:
             calls.append("review"); return {"ok": True}
         if system == cw.CRITIC:
@@ -217,3 +218,12 @@ def test_chuck_vocab_matches_engine(tmp_path):
     out = tmp_path / "v.json"
     subprocess.run([sys.executable, str(animate.HERE / "engine.py"), "vocab", str(out)], check=True)
     assert json.loads(out.read_text(encoding="utf-8")) == animate.V
+
+
+def test_openai_json_word_always_present(monkeypatch):
+    from studio import openai_api
+    sent = []
+    monkeypatch.setattr(openai_api, "_post", lambda path, payload, timeout=0: sent.append(payload) or
+                        {"choices": [{"message": {"content": "{}"}}]})
+    openai_api.chat_json("You are an editor.", "Rewrite this.", model="m")
+    assert "json" in str(sent[0]["messages"]).lower()

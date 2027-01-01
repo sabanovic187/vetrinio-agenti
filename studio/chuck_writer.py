@@ -34,7 +34,7 @@ RULES: science correct and checkable, estimates said as "about". If the situatio
 SHOW_EXAMPLES = "EPISODES THE AUDIENCE LOVED (learn the rhythm, never reuse the topics or jokes):\n" + "\n\n".join(
     f"{e['title']}\n" + "\n".join(l["say"] for l in e["lines"]) for e in ALL)
 
-SCRIPT_FORMAT = """{"topic": "short name of the idea", "title": "YouTube title, a question, max 60 characters, does not give away the answer",
+SCRIPT_FORMAT = """JSON object: {"topic": "short name of the idea", "title": "YouTube title, a question, max 60 characters, does not give away the answer",
  "lines": [{"say": "spoken sentence(s), 2-17 words, numbers written as words", "gap": 0.25}],
  "facts": [{"claim": "each number or scientific claim used", "why": "calculation or source"}],
  "description": "one or two funny sentences for YouTube, no spoiler", "tags": ["5-8 tags"]}

@@ -89,6 +89,8 @@ def _switch(kind: str) -> str:
 
 def chat_json(system: str, user: str, model: str | None = None, images: list[str] | None = None, timeout: float = 180) -> dict:
     model = model or config.settings()["text_model"]
+    if "json" not in (system + user).lower():     # OpenAI odbija JSON način rada ako se ta riječ nigdje ne spominje
+        system += "\n\nAnswer with one JSON object only."
     content = user if not images else [{"type": "text", "text": user}] + [
         {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(open(p, "rb").read()).decode(), "detail": "high"}} for p in images]
     payload = {"model": model,
