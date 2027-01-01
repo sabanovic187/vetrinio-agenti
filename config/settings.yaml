@@ -99,6 +99,12 @@ skill_agents:
 server_tools:
   - { type: web_search_20250305, name: web_search, max_uses: 15 }
 
+# Mirni režim (jan 2027): Vetrinio ostaje online, ali agenti koji troše AI kredit ne rade.
+# Rade samo poslovi s liste allowed_jobs. Za povratak na puni rad: enabled: false.
+quiet_mode:
+  enabled: true
+  allowed_jobs: [approvals_digest, social_due, support_inbox]
+
 telegram:
   daily_report_hour: 8              # Europe/Sarajevo
 timezone: Europe/Sarajevo

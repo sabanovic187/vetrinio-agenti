@@ -12,8 +12,31 @@ from __future__ import annotations
 
 import re
 
-from . import config, telegram
+from . import config, db, telegram
 from .tools import mail, shopify
+
+# Hladne ponude ("I can drive sales to your store") prepoznajemo prije AI-ja, da ne trošimo kredit.
+PITCH = re.compile(
+    r"(drive|generate|boost|increase|skyrocket)\s+(more\s+|your\s+)?(sales|orders|traffic|revenue)|"
+    r"(shopify|store)\s+(expert|developer|audit|redesign)|are you the (store )?owner|"
+    r"(drop|share) your whatsapp|can we (collab|collaborate)|i (noticed|came across) your (store|website|shop)|"
+    r"seo (services|expert)|\b(\d+x|10x) (sales|revenue)|page speed|conversion rate (issue|problem)", re.I)
+
+# Greške zbog kredita/limita API-ja javljamo vlasniku najviše jednom u 6 sati, ne za svaki mail.
+BILLING = re.compile(r"credit balance|insufficient_quota|billing|rate.?limit|overloaded|quota", re.I)
+
+
+def _notify_error_once(text: str, key: str = "podrska_api_error_at", hours: int = 6) -> None:
+    try:
+        row = db.one("SELECT 1 AS x FROM settings WHERE key = %s AND updated_at > now() - make_interval(hours => %s)",
+                     (key, hours))
+        if row:
+            return
+        db.execute("INSERT INTO settings (key, value, updated_at) VALUES (%s, 'true'::jsonb, now()) "
+                   "ON CONFLICT (key) DO UPDATE SET updated_at = now()", (key,))
+    except Exception:  # noqa: BLE001  ako baza ne radi, ipak javi
+        pass
+    telegram.send(text, silent=True)
 
 STORE_FACTS = """Prodavnica: Vetrinio (vetrinio.com), online superstore, cijene u EUR.
 Dostava: u sve zemlje Evropske unije i u Bosnu i Hercegovinu. Besplatna dostava za narudžbe od 35 EUR (u BiH od 68,46 KM);
@@ -136,7 +159,7 @@ def process(brand: str, limit: int = 20, client=None) -> dict:
     stats = {"sent": 0, "to_owner": 0, "ignored": 0}
     for m in msgs:
         try:
-            if m["automated"] or not m["body"]:
+            if m["automated"] or not m["body"] or PITCH.search(f"{m['subject']}\n{m['body'][:1500]}"):
                 stats["ignored"] += 1
                 continue
             d = draft(brand, m, client)
@@ -165,6 +188,10 @@ def process(brand: str, limit: int = 20, client=None) -> dict:
                 stats["to_owner"] += 1
         except Exception as e:  # noqa: BLE001  jedan mail ne smije zaustaviti ostale
             stats["errors"] = stats.get("errors", 0) + 1
+            if BILLING.search(str(e)):
+                _notify_error_once("⚠️ Podrška ne može obrađivati mailove: AI API nema kredita ili je dostigao limit. "
+                                   "Mailovi kupaca čekaju u inboxu; odgovori ručno dok se kredit ne dopuni.")
+                return stats  # ne označavamo kao pročitano: obradit će se kad kredit bude dopunjen
             try:
                 telegram.send(f"⚠️ Mail od {telegram.esc(m['from'])} ({telegram.esc(m['subject'])}) nije obrađen: "
                               f"{telegram.esc(str(e)[:200])}. Odgovori ručno.", silent=True)

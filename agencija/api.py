@@ -40,6 +40,9 @@ def run_job(name: str, x_agencija_token: str | None = Header(default=None)) -> d
     _auth(x_agencija_token)
     if name not in JOBS:
         raise HTTPException(404, f"Nepoznat posao: {name}")
+    quiet = config.settings().get("quiet_mode") or {}
+    if quiet.get("enabled") and name not in quiet.get("allowed_jobs", []):
+        return {"status": "skipped", "reason": "quiet_mode", "job": name}
     with _lock:
         if name in _running:
             return {"status": "already_running"}

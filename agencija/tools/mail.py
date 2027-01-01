@@ -26,6 +26,7 @@ SEEN_KEY = "support_mail_seen"
 SKIP_SENDERS = re.compile(
     r"(no-?reply|do-?not-?reply|mailer-daemon|postmaster|notifications?@|bounce|newsletter|"
     r"@shopify\.com|@google\.com|@accounts\.google|@facebookmail|@meta\.com|@tiktok|@pinterest|@paypal|"
+    r"@(?:[\w.-]+\.)?(?:aliexpress|alibaba|temu|shein|dsers|klaviyomail|mailchimp|sendgrid)\.|@deals\.|@promo|@marketing|"
     r"@vibiz|@hetzner|@telegram|@github|@stripe|@anthropic|@fal\.ai|@linkedin|@amazon)", re.I)
 
 
