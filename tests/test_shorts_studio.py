@@ -375,3 +375,16 @@ def test_slow_whisper_is_accepted(monkeypatch):
     sf.write(b, (.2 * np.sin(np.arange(24000 * 6) * .05)).astype("float32"), 24000, format="WAV")
     monkeypatch.setattr(openai_api, "speech", lambda *a, **k: {"wav": b.getvalue(), "transcript": "Who are you talking to?"})
     assert len(actor._act("Who are you talking to?", "", "", "story", "marin")[0]) == 24000 * 6
+
+
+def test_polish(monkeypatch):
+    from studio import openai_api, polish
+    monkeypatch.setattr(openai_api, "chat_json", lambda s, u, model=None: {"titles": [
+        "WHAT IF GRAVITY VANISHED!!", "What if gravity switched off for 5 seconds?", "x" * 120, "Why jumping is a bad idea"]})
+    s = {"title_card": "Q?", "lines": [{"caption": "Let's delve into this.", "say": "Let's delve into this.", "pause": 0.3}],
+         "youtube": {"title": "", "description": "A game-changer <b>story</b>."}}
+    out = polish.polish(s, {"name": "Chuck", "youtube": {"description_footer": "#a #b #c #d #e #f #g"}})
+    assert "delve" not in out["lines"][0]["caption"] and out["lines"][0]["caption"] == out["lines"][0]["say"]
+    assert out["youtube"]["title"] == "What if gravity switched off for 5 seconds?"
+    assert "x" * 120 not in out["youtube"]["title_options"]
+    assert "<" not in out["youtube"]["description"] and out["youtube"]["description"].count("#") == 5

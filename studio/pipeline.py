@@ -87,6 +87,7 @@ def _run_anim(job_id: int, job: dict, office: dict, prof: dict, folder) -> None:
     spec = json.loads(job["script"]) if job["script"] else None
     if not spec or "direction" not in spec:   # nema scenarija ili je iz starog stila
         spec = chuck_writer.write(prof, recent_topics(office["id"]), job["topic"])
+        spec = _polish(spec, prof)
         db.set_job(job_id, script=json.dumps(spec, ensure_ascii=False), title=spec["youtube"]["title"])
     db.set_job(job_id, step="voice")
     words, spans, dur, spec["voice"] = actor.record(spec["lines"], folder, "chuck", 46.0)
@@ -120,6 +121,7 @@ def _run_story(job_id: int, job: dict, office: dict, prof: dict, folder, image_f
     spec = json.loads(job["script"]) if job["script"] else None
     if not spec or "shots" not in spec:
         spec = sm.write(prof, recent_topics(office["id"]), job["topic"])
+        spec = _polish(spec, prof)
         db.set_job(job_id, script=json.dumps(spec, ensure_ascii=False), title=spec["youtube"]["title"])
     db.set_job(job_id, step="images")
     if image_fn:
@@ -146,6 +148,16 @@ def _run_story(job_id: int, job: dict, office: dict, prof: dict, folder, image_f
     sm.render(sm.build_ep(spec, paths, words, spans, dur), folder, mp4, thumb)
     db.set_job(job_id, status="review", step=None, video=str(mp4), thumb=str(thumb))
     _notify_ready(job_id, office, spec)
+
+
+def _polish(spec: dict, prof: dict) -> dict:
+    """Humanizer + najbolji naslov + pravila opisa (youtube-agent-skill). Greška ovdje ne ruši video."""
+    try:
+        from . import polish
+        return polish.polish(spec, prof)
+    except Exception as e:  # noqa: BLE001
+        print("dorada teksta preskočena:", e, flush=True)
+        return spec
 
 
 def music_dir(slug: str):

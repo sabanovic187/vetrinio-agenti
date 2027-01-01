@@ -151,6 +151,7 @@ function videosView(s) {
     return `<div class="job"><div class="media">${media}</div><div class="body">
       <span class="st ${j.status}">${STATUS[j.status] || j.status} · #${j.id}</span>
       <span class="t">${esc(yt.title || j.topic || "Novi video")}</span>
+      ${yt.title_options && yt.title_options.length ? `<details class="mute" style="font-size:12px"><summary>Drugi naslovi (${yt.title_options.length})</summary>${yt.title_options.map(t => `<div>• ${esc(t)}</div>`).join("")}</details>` : ""}
       ${yt.description ? `<span class="mute" style="font-size:13px">${esc(yt.description)}</span>` : ""}
       ${yt.tags && yt.tags.length ? `<span class="mute" style="font-size:12px">${esc(yt.tags.map(t => "#" + t.replace(/\s+/g, "")).join(" "))}</span>` : ""}
       <div class="row" style="margin-top:auto">${acts.join("")}</div></div></div>`;
