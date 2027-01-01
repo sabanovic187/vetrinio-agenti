@@ -89,7 +89,7 @@ def _run_anim(job_id: int, job: dict, office: dict, prof: dict, folder) -> None:
         spec = chuck_writer.write(prof, recent_topics(office["id"]), job["topic"])
         db.set_job(job_id, script=json.dumps(spec, ensure_ascii=False), title=spec["youtube"]["title"])
     db.set_job(job_id, step="voice")
-    words, spans, dur, spec["voice"] = actor.record(spec["lines"], folder, "chuck", 44.0)
+    words, spans, dur, spec["voice"] = actor.record(spec["lines"], folder, "chuck", 46.0)
     ep = animate.build_ep(spec, words, spans, dur)
     if not spec.get("reviewed"):
         db.set_job(job_id, step="images")

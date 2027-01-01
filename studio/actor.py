@@ -18,13 +18,13 @@ STYLE = {
     "story": "A real person telling one friend, late at night, the scariest thing that ever happened to them. Close to the microphone, intimate, natural, "
              "never like an announcer. It starts warm and ordinary, sometimes with a small laugh. Then doubt, then real fear in the voice, breath getting shorter. "
              "The last line is almost a whisper, slow and frozen.",
-    "chuck": "A very funny, lively storyteller who loves science and explains it to a friend so that even a child understands. Quick and playful, big changes in "
+    "chuck": "A very funny, lively storyteller who loves science and explains it to a friend so that even a child understands. Fast and playful, clearly quicker than normal conversation, big changes in "
              "energy: real curiosity in questions, excitement when it goes well, mock seriousness before things go wrong, completely dry and flat on the punchline. "
              "The key number or fact is said slower and clearer than the rest.",
 }
 PAUSE = {",": .2, ";": .28, ":": .28, ".": .42, "!": .42, "?": .5}   # najmanja tišina poslije znaka, u sekundama
-BREAK = .62                                                          # kraj cjeline (" /" u scenariju)
-MAX_SILENCE = 1.15
+BREAK = {"story": .62, "chuck": .5}                                                         # kraj cjeline (" /" u scenariju)
+MAX_SILENCE = {"story": 1.15, "chuck": .7}                            # duža tišina unutar snimka se skrati
 
 
 def _plain(s: str) -> list[str]:
@@ -134,7 +134,7 @@ def _quiet(x, sr, a, b):
     return m, m
 
 
-def space(x, sr, words: list, want: list[float]):
+def space(x, sr, words: list, want: list[float], longest: float = 1.15):
     """Namjesti tišinu poslije svake riječi koja završava znakom. words = [[riječ, start, kraj]], want = najmanja pauza (0 = ne diraj)."""
     import numpy as np
     fade = int(.006 * sr)
@@ -145,7 +145,7 @@ def space(x, sr, words: list, want: list[float]):
             continue
         q0, q1 = _quiet(x, sr, max(a, b - .12), words[i + 1][1] + .12)
         have = q1 - q0
-        delta = want[i] - have if have < want[i] else min(0., MAX_SILENCE - have)
+        delta = want[i] - have if have < want[i] else min(0., longest - have)
         cut = int((q0 + q1) / 2 * sr)
         if delta > .015:
             p = x[pos:cut].copy()
@@ -192,15 +192,15 @@ def record(lines: list[dict], folder: Path, who: str, max_len: float, lead: floa
         own = [i for i in g for _ in lines[i]["say"].split()]
         want = [PAUSE.get(w[0].rstrip("\"'”)")[-1:], 0) for w in ws]
         want = [.6 if w[0].endswith("...") else z for w, z in zip(ws, want)]
-        y, ws = space(x, sr, ws, want)
+        y, ws = space(x, sr, ws, want, MAX_SILENCE[kind])
         y = _trim(y, sr)
         words += [[w, round(t + a, 3), round(t + max(b, a + .05), 3), i] for (w, a, b), i in zip(ws, own)]
-        gap = tail if n == len(gr) - 1 else (BREAK if lines[g[-1]]["gap"] >= .4 else PAUSE["."])
+        gap = tail if n == len(gr) - 1 else (BREAK[kind] if lines[g[-1]]["gap"] >= .4 else PAUSE["."])
         wav += [y, np.zeros(int(gap * sr), dtype=np.float32)]
         t += len(y) / sr + int(gap * sr) / sr
     full = np.concatenate(wav)
     dur, out = len(full) / sr, folder / "voice.wav"
-    k = min(1.15, dur / max_len)
+    k = min(1.2, dur / max_len)
     if k > 1.005:            # malo predugo: ubrzaj cijeli snimak, visina glasa ostaje ista
         sf.write(folder / "voice_raw.wav", full, sr)
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(folder / "voice_raw.wav"), "-af", f"atempo={k:.4f}", str(out)], check=True, timeout=120)
@@ -208,7 +208,7 @@ def record(lines: list[dict], folder: Path, who: str, max_len: float, lead: floa
         dur = sf.info(out).duration
     else:
         sf.write(out, full, sr)
-    if dur > max_len + 2:
+    if dur > max_len + 12:
         raise RuntimeError(f"Tekst je predug ({dur:.0f} s)")
     for f in folder.glob("take[0-9][0-9].wav"):
         f.unlink()
