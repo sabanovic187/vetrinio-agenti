@@ -177,7 +177,8 @@ def validate_shots(raw: dict, lines: list[dict]) -> dict:
     return {"shots": shots, "numbers": nums, "music": music, "fx": fx}
 
 
-def record(lines: list[dict], folder: Path, speed: float = SPEED) -> tuple[list, list, float]:
+def record(lines: list[dict], folder: Path, speed: float = SPEED, voice_name: str = VOICE,
+           max_len: float = MAX_LEN) -> tuple[list, list, float]:
     """Glas am_puck + tačno vrijeme riječi. Vraća (riječi, rečenice, dužina). Nikad duže od 36 s."""
     import numpy as np
     import soundfile as sf
@@ -186,7 +187,7 @@ def record(lines: list[dict], folder: Path, speed: float = SPEED) -> tuple[list,
     for attempt in range(3):
         parts, meta = [], []
         for i, l in enumerate(lines):
-            a, sr = k.create(l["say"], voice=VOICE, speed=speed, lang="en-us")
+            a, sr = k.create(l["say"], voice=voice_name, speed=speed, lang="en-us")
             a = np.asarray(a, dtype=np.float32).squeeze()
             nz = np.where(np.abs(a) > .01)[0]
             if len(nz):
@@ -195,12 +196,12 @@ def record(lines: list[dict], folder: Path, speed: float = SPEED) -> tuple[list,
             parts.append(a)
             meta.append([l["say"], str(folder / f"l{i:02d}.wav")])
         talk, gaps = sum(len(p) for p in parts) / sr, sum(l["gap"] for l in lines[:-1])
-        g = 1.0 if LEAD + talk + gaps + TAIL <= MAX_LEN else max(.55, (MAX_LEN - LEAD - TAIL - talk) / max(.1, gaps))
+        g = 1.0 if LEAD + talk + gaps + TAIL <= max_len else max(.55, (max_len - LEAD - TAIL - talk) / max(.1, gaps))
         total = LEAD + talk + gaps * g + TAIL
-        if total <= MAX_LEN:
+        if total <= max_len:
             break
         speed *= 1.05
-    if total > MAX_LEN + 1:
+    if total > max_len + 1:
         raise RuntimeError(f"Tekst je predug ({total:.0f} s)")
     (folder / "w_in.json").write_text(json.dumps({"lines": meta}), encoding="utf-8")
     _sub([HERE / "words.py", folder / "w_in.json", folder / "w_out.json", config.MODELS / "whisper"], 600)

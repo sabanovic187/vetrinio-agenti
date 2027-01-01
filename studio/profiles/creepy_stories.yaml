@@ -1,5 +1,7 @@
 name: Creepy Stories
 language: en
+engine: story
+writer_model: gpt-5.5
 format: |
   Vertical YouTube Short, 40-55 seconds. First-person "confession" horror story in the style of
   viral Reddit-type creepy confessions. Opens with a title card that asks the viewer a question,
@@ -18,7 +20,7 @@ story_rules:
   - The last line is the twist and should lead back into the first scene so the video loops.
   - No "like and subscribe" or any call to action inside the story.
 voice: af_heart
-voice_speed: 0.88
+voice_speed: 0.9
 scenes: 7                      # broj slika (naslovna + priča)
 image_style: |
   dark moody cartoon illustration, flat cel shading, muted midnight blues and sickly greens,

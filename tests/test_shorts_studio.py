@@ -270,3 +270,47 @@ def test_chuck_ready_scripts(monkeypatch):
     assert cw.write({}, [s["topic"], cw.READY[1]["topic"]], None)["topic"] == ce.HOLE["topic"]
     for e in cw.READY:                                                  # nijedna ne zove AI, ni po naslovu
         assert cw.write({}, [], e["title"])["topic"] == e["topic"]
+
+
+def test_story_ready_and_plan(monkeypatch, tmp_path):
+    """Jezive priče: svaka iz zalihe je ispravna, ne zove AI, i svaki trenutak videa ima svoju sliku."""
+    from PIL import Image
+    from studio import openai_api, story_maker as sm
+    def no_ai(*a, **k):
+        raise AssertionError("gotova priča ne smije zvati AI")
+    monkeypatch.setattr(openai_api, "chat_json", no_ai)
+    used = []
+    for _ in sm.READY:
+        used.append(sm.write({}, used)["topic"])
+    assert len(set(used)) == len(sm.READY) >= 10
+    assert sm.write({}, [], sm.READY[3]["title"])["topic"] == sm.READY[3]["topic"]
+    s = sm.write({}, [])
+    img = tmp_path / "a.png"
+    Image.new("RGB", (64, 96), (10, 10, 20)).save(img)
+    words, spans, t = [], [], 0.
+    for i, l in enumerate(s["lines"]):
+        a = t
+        for w in l["say"].split():
+            words.append([w, t, t + .3, i])
+            t += .3
+        spans.append([a, t])
+        t += l["gap"]
+    ep = sm.build_ep(s, [str(img)] * len(s["shots"]), words, spans, t)
+    assert ep["shots"][0]["t0"] == 0 and ep["shots"][-1]["t1"] == t
+    assert all(a["t1"] == b["t0"] > a["t0"] for a, b in zip(ep["shots"], ep["shots"][1:]))
+    assert ep["shots"][0]["lift"] > 1 and ep["hush"] and ep["fx"]
+    bad = {**s, "shots": s["shots"][:4]}
+    with pytest.raises(ValueError):
+        sm.check(bad)
+
+
+def test_story_review_only_lists_valid_pictures(monkeypatch, tmp_path):
+    from PIL import Image
+    from studio import openai_api, story_maker as sm
+    s = sm.write({}, [])
+    paths = []
+    for i in range(len(s["shots"])):
+        paths.append(str(tmp_path / f"{i}.png"))
+        Image.new("RGB", (64, 96)).save(paths[-1])
+    monkeypatch.setattr(openai_api, "chat_json", lambda *a, **k: {"bad": [{"n": 2, "prompt": "x" * 40}, {"n": 99, "prompt": "x" * 40}, {"n": "?"}, {"n": 1, "prompt": ""}]})
+    assert sm.review(s, paths, tmp_path) == {2: "x" * 40}

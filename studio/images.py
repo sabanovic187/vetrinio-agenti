@@ -27,7 +27,7 @@ def _count_openai(n: int = 1) -> None:
     db.kv_set(f"openai_images:{today}", db.kv_get(f"openai_images:{today}", 0) + n)
 
 
-def make(job_id: int, prompts: list[str], folder) -> tuple[list[str], str, int]:
+def make(job_id: int, prompts: list[str], folder, first: int = 0) -> tuple[list[str], str, int]:
     """Vraća (putanje slika, izvor, broj OpenAI slika)."""
     paths: list[str | None] = [None] * len(prompts)
     source = "openai"
@@ -35,13 +35,13 @@ def make(job_id: int, prompts: list[str], folder) -> tuple[list[str], str, int]:
         source = "pc"
         db.ex("DELETE FROM image_tasks WHERE job_id = ?", (job_id,))
         for i, p in enumerate(prompts):
-            db.ex("INSERT INTO image_tasks(job_id, idx, prompt) VALUES (?, ?, ?)", (job_id, i, p))
+            db.ex("INSERT INTO image_tasks(job_id, idx, prompt) VALUES (?, ?, ?)", (job_id, first + i, p))
         deadline = time.time() + WORKER_WAIT_SEC
         while time.time() < deadline:
             rows = db.q("SELECT idx, status, path FROM image_tasks WHERE job_id = ?", (job_id,))
             for r in rows:
                 if r["status"] == "done":
-                    paths[r["idx"]] = r["path"]
+                    paths[r["idx"] - first] = r["path"]
             if all(paths) or not worker_online():
                 break
             time.sleep(3)
@@ -54,7 +54,7 @@ def make(job_id: int, prompts: list[str], folder) -> tuple[list[str], str, int]:
         if source == "pc":
             source = "pc+openai"
         for i in missing:
-            out = str(folder / f"scene_{i:02d}.png")
+            out = str(folder / f"scene_{first + i:02d}.png")
             openai_api.image(prompts[i], out)
             _count_openai()
             paths[i] = out

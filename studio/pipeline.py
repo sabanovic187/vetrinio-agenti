@@ -33,6 +33,8 @@ def run(job_id: int, write_fn=None, image_fn=None) -> None:
     try:
         if prof.get("engine") == "anim":
             return _run_anim(job_id, job, office, prof, folder)
+        if prof.get("engine") == "story":
+            return _run_story(job_id, job, office, prof, folder, image_fn)
         db.set_job(job_id, status="working", step="script", error=None)
         if job["script"]:
             script = json.loads(job["script"])
@@ -107,6 +109,40 @@ def _run_anim(job_id: int, job: dict, office: dict, prof: dict, folder) -> None:
     db.set_job(job_id, step="render")
     mp4, thumb = folder / "short.mp4", folder / "thumb.jpg"
     animate.render(ep, folder, mp4, thumb)
+    db.set_job(job_id, status="review", step=None, video=str(mp4), thumb=str(thumb))
+    _notify_ready(job_id, office, spec)
+
+
+def _run_story(job_id: int, job: dict, office: dict, prof: dict, folder, image_fn=None) -> None:
+    """Jezive priče: priča iz zalihe (ili AI + urednik) -> slike -> pregled slika -> glas -> montaža."""
+    from . import story_maker as sm
+    db.set_job(job_id, status="working", step="script", error=None)
+    spec = json.loads(job["script"]) if job["script"] else None
+    if not spec or "shots" not in spec:
+        spec = sm.write(prof, recent_topics(office["id"]), job["topic"])
+        db.set_job(job_id, script=json.dumps(spec, ensure_ascii=False), title=spec["youtube"]["title"])
+    db.set_job(job_id, step="images")
+    if image_fn:
+        paths, source, n_openai = image_fn(sm.prompts(spec), folder), "test", 0
+    else:
+        paths, source, n_openai = images.make(job_id, sm.prompts(spec), folder)
+        try:
+            fixes = sm.review(spec, paths, folder, prof.get("writer_model"))
+            old = list(paths)
+            for i, new in fixes.items():
+                spec["shots"][i]["prompt"] = new
+                p, _, k = images.make(job_id, [sm.prompts(spec)[i]], folder, first=100 + i)
+                paths[i] = p[0]
+                n_openai += k
+            print(f"#{job_id}: popravljene slike {sorted(fixes)}", flush=True) if old != paths else None
+        except Exception as e:  # noqa: BLE001
+            print("pregled slika preskočen:", e, flush=True)   # slike već postoje, video ide dalje
+    db.set_job(job_id, image_source=source, openai_images=n_openai, script=json.dumps(spec, ensure_ascii=False))
+    db.set_job(job_id, step="voice")
+    words, spans, dur = sm.record(spec, prof, folder)
+    db.set_job(job_id, step="render")
+    mp4, thumb = folder / "short.mp4", folder / "thumb.jpg"
+    sm.render(sm.build_ep(spec, paths, words, spans, dur), folder, mp4, thumb)
     db.set_job(job_id, status="review", step=None, video=str(mp4), thumb=str(thumb))
     _notify_ready(job_id, office, spec)
 
