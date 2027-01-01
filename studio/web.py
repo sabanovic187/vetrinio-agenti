@@ -293,6 +293,43 @@ def save_settings(office_id: int, body: Settings, studio: str | None = Cookie(de
     return {"ok": True}
 
 
+@app.get("/api/office/{office_id}/music")
+def music_list(office_id: int, studio: str | None = Cookie(default=None)) -> list[str]:
+    u = _user(studio)
+    o = _office_for(u, office_id)
+    from . import pipeline
+    return sorted(p.name for p in pipeline.music_dir(o["slug"]).iterdir() if p.is_file())
+
+
+@app.post("/api/office/{office_id}/music")
+async def music_upload(office_id: int, file: UploadFile = File(...), studio: str | None = Cookie(default=None)) -> dict:
+    u = _user(studio)
+    o = _office_for(u, office_id)
+    from . import pipeline
+    name = re.sub(r"[^A-Za-z0-9 ._-]", "", file.filename or "track.mp3")[:80] or "track.mp3"
+    if not name.lower().endswith((".mp3", ".wav", ".m4a", ".ogg")):
+        raise HTTPException(400, "Samo mp3, wav, m4a ili ogg")
+    raw = await file.read()
+    if len(raw) > 20_000_000:
+        raise HTTPException(400, "Fajl je veći od 20 MB")
+    d = pipeline.music_dir(o["slug"])
+    if len(list(d.iterdir())) >= 20:
+        raise HTTPException(400, "Najviše 20 pjesama po kanalu")
+    (d / name).write_bytes(raw)
+    return {"ok": True}
+
+
+@app.delete("/api/office/{office_id}/music/{name}")
+def music_delete(office_id: int, name: str, studio: str | None = Cookie(default=None)) -> dict:
+    u = _user(studio)
+    o = _office_for(u, office_id)
+    from . import pipeline
+    p = pipeline.music_dir(o["slug"]) / re.sub(r"[/\\]", "", name)
+    if p.exists():
+        p.unlink()
+    return {"ok": True}
+
+
 class Idea(BaseModel):
     idea: str
 

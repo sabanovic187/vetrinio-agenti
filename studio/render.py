@@ -77,7 +77,7 @@ def _chunks(lines: list[dict]) -> list[tuple[float, float, str]]:
 
 
 def render(scene_paths: list[str], title_card: str, lines: list[dict], voice_wav: str, out_mp4: str,
-           thumb_path: str, sound: dict | None = None) -> float:
+           thumb_path: str, sound: dict | None = None, music: str | None = None) -> float:
     """lines: [{caption, scene, start, end}] gdje je prva stavka naslovna kartica (scene 0)."""
     sound = sound or {}
     scenes = [_prep(p) for p in scene_paths]
@@ -106,8 +106,25 @@ def render(scene_paths: list[str], title_card: str, lines: list[dict], voice_wav
             im = Image.new("RGBA", (bb[2] - bb[0] + 40, bb[3] - bb[1] + 40), (0, 0, 0, 0))
             ImageDraw.Draw(im).text((20 - bb[0], 20 - bb[1]), t, font=fcap, fill=(255, 255, 255),
                                     stroke_width=10, stroke_fill=(0, 0, 0))
+            if im.width > 1000:  # predugačak titl se smanji da stane u širinu
+                im = im.resize((1000, int(im.height * 1000 / im.width)), Image.LANCZOS)
             cache[text] = im
         return cache[text]
+
+    fnum = ImageFont.truetype(FB, 150)
+    numbers = [(ln["start"], ln["end"], ln["number"]) for ln in lines[1:] if ln.get("number")]
+    ncache: dict[str, Image.Image] = {}
+
+    def num_img(text: str) -> Image.Image:
+        if text not in ncache:
+            bb = fnum.getbbox(text, stroke_width=12)
+            im = Image.new("RGBA", (bb[2] - bb[0] + 48, bb[3] - bb[1] + 48), (0, 0, 0, 0))
+            ImageDraw.Draw(im).text((24 - bb[0], 24 - bb[1]), text, font=fnum, fill=(255, 214, 64),
+                                    stroke_width=12, stroke_fill=(20, 20, 20))
+            if im.width > 1000:
+                im = im.resize((1000, int(im.height * 1000 / im.width)), Image.LANCZOS)
+            ncache[text] = im
+        return ncache[text]
 
     kws = [k.lower() for k in sound.get("static_on_keywords", [])]
     glitches = [(ln["end"] - 0.7, ln["end"] + 0.15) for ln in lines[1:]
@@ -139,6 +156,15 @@ def render(scene_paths: list[str], title_card: str, lines: list[dict], voice_wav
             im = Image.fromarray(np.clip(arr, 0, 255).astype("uint8"))
         if t < title_end:
             im.paste(title, (0, 300), title)
+        else:
+            for a, b, text in numbers:
+                if a <= t < b:
+                    c = num_img(text)
+                    kk = min(1, (t - a) / 0.12)
+                    sc = 0.6 + 0.4 * _ease(kk)
+                    cc = c.resize((max(1, int(c.width * sc)), max(1, int(c.height * sc))), Image.BILINEAR)
+                    im.paste(cc, ((W - cc.width) // 2, 420 - cc.height // 2), cc)
+                    break
         for a, b, text in chunks:
             if a <= t < b:
                 c = cap_img(text)
@@ -158,16 +184,26 @@ def render(scene_paths: list[str], title_card: str, lines: list[dict], voice_wav
     cr = "".join(f"+between(t,{a:.2f},{b:.2f})" for a, b in glitches) or "+0"
     amb = sound.get("ambience", "drone")
     drone_vol = {"drone": 0.55, "soft": 0.18}.get(amb, 0.0)
+    echo = ",aecho=0.8:0.5:60:0.12" if amb == "drone" else ""
+    inputs = ["-i", voice_wav,
+              "-f", "lavfi", "-t", str(total), "-i", "anoisesrc=color=brown:amplitude=0.18:sample_rate=24000",
+              "-f", "lavfi", "-t", str(total), "-i", "anoisesrc=color=white:amplitude=0.12:sample_rate=24000",
+              "-i", out_mp4 + ".v.mp4"]
     filt = (f"[1:a]lowpass=f=180,volume={drone_vol}[drone];"
             f"[2:a]highpass=f=1500,volume='0{cr}':eval=frame[static];"
-            f"[0:a]volume=1.6,aecho=0.8:0.5:60:0.12[v];"
-            f"[v][drone][static]amix=inputs=3:normalize=0:duration=first,loudnorm=I=-15:TP=-1.5[a]")
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", voice_wav,
-                    "-f", "lavfi", "-t", str(total), "-i", "anoisesrc=color=brown:amplitude=0.18:sample_rate=24000",
-                    "-f", "lavfi", "-t", str(total), "-i", "anoisesrc=color=white:amplitude=0.12:sample_rate=24000",
-                    "-i", out_mp4 + ".v.mp4", "-filter_complex", filt, "-map", "3:v", "-map", "[a]",
-                    "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", out_mp4],
-                   check=True)
+            f"[0:a]aresample=44100,volume=1.6{echo},asplit=2[v][vkey];")
+    if music:
+        mv = float(sound.get("music_volume", 0.12))
+        inputs += ["-stream_loop", "-1", "-i", music]
+        # muzika tiho u pozadini, dodatno se utiša dok narator govori
+        filt += (f"[4:a]aresample=44100,volume={mv},atrim=0:{total:.2f},afade=t=out:st={max(0, total - 1.2):.2f}:d=1.2[m0];"
+                 f"[m0][vkey]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=400[m];"
+                 f"[v][drone][static][m]amix=inputs=4:normalize=0:duration=first,loudnorm=I=-15:TP=-1.5[a]")
+    else:
+        filt += "[vkey]anullsink;[v][drone][static]amix=inputs=3:normalize=0:duration=first,loudnorm=I=-15:TP=-1.5[a]"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", filt,
+                    "-map", "3:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-shortest",
+                    "-movflags", "+faststart", out_mp4], check=True)
     import os
     os.remove(out_mp4 + ".v.mp4")
     return total

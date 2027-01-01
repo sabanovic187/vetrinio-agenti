@@ -1,0 +1,58 @@
+name: Chuck Goes First
+language: en
+format: |
+  Vertical YouTube Short, 30-35 seconds. Each episode takes ONE "what if" question and shows what would really
+  happen, in a funny way, through Chuck: an ordinary guy who always tries every "what if" first, together with his dog.
+  The question is on screen and spoken in the first 2 seconds, no intro. Then three stages, each worse than the
+  previous one. Chuck always does exactly what he shouldn't. The ending is funny and cuts away BEFORE any impact.
+  The last line is a short question to the viewer, different every time.
+title_card: |
+  The "what if" question itself, 5-10 words, that does NOT reveal the answer.
+  Examples: "What if gravity disappeared for 5 seconds?", "What if you fell into a black hole?"
+length:
+  words: [70, 90]        # 30-35 s naracije
+  lines: [7, 11]
+characters: |
+  Chuck: an ordinary man in his late 20s, messy short dark hair, bright orange hoodie, blue jeans, white sneakers,
+  expressive cartoon face. His dog: a small scruffy tan terrier with a red collar. Both look EXACTLY the same in
+  every image of every episode.
+channel_sign: "CHUCK GOES FIRST"   # ime kanala skriveno u tačno jednoj sceni (bilbord, majica, kamion)
+story_rules:
+  - Narrated by a friendly, dry, slightly sarcastic narrator in third person ("Chuck...").
+  - Exactly three stages, each clearly worse than the one before (stage 1 surprising, stage 2 chaotic, stage 3 absurd).
+  - The science must be accurate and verifiable (real physics, biology, chemistry). Only Chuck and the dog are invented.
+    Put every fact you rely on into "sources".
+  - Use real numbers where they help (speeds, temperatures, distances, times) and put the key number of a line
+    into that line's "number" field so it can be shown on screen.
+  - Chuck always does exactly the wrong thing; the dog reacts and suffers the same fate in a cartoon way.
+  - Funny ending. No blood, no injuries, no death: cut away right before the impact.
+  - Chuck is completely fine in the next episode; never reference previous episodes.
+  - Only impossible or extreme situations (no gravity, falling into the Sun, frozen time, giant bugs...).
+    NEVER anything a viewer could try at home (no chemicals, fire, electricity, heights, stunts, challenges).
+  - No real people, politics, tragedies, disasters or war.
+  - The final line is a short, different question to the viewer (e.g. "Would you go first?").
+voice: am_michael
+voice_speed: 1.0
+scenes: 7
+image_style: |
+  bright colorful 2D cartoon illustration, clean bold outlines, flat vibrant colors, sunny saturated palette,
+  playful exaggerated expressions, Saturday-morning cartoon look, consistent character design,
+  vertical composition, no text or letters anywhere except the channel sign when the prompt asks for it, no watermark
+sound:
+  ambience: none
+  music_volume: 0.12
+  static_on_keywords: []
+youtube:
+  description_footer: "Chuck always goes first so you don't have to. Science is real, Chuck is not. #whatif #science #funny #shorts"
+  made_for_kids: false
+topics_seed:
+  - What if gravity disappeared for 5 seconds?
+  - What if you fell into a black hole?
+  - What if the Earth stopped spinning?
+  - What if you stood on the surface of the Sun?
+  - What if the Moon crashed into the Earth?
+  - What if you were shrunk to the size of an ant?
+  - What if all the oxygen disappeared for 5 seconds?
+  - What if you fell through a tunnel through the Earth?
+  - What if time stopped for everyone except you?
+  - What if you went to Jupiter?

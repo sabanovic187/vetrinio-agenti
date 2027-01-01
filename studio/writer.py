@@ -19,13 +19,14 @@ SCHEMA_HINT = """Return JSON with exactly these keys:
      "say": "the same sentence written for text-to-speech: numbers as words (three twelve), commas for
              short pauses, '...' for dramatic pauses",
      "scene": 1,
-     "pause": 0.35}
+     "pause": 0.35,
+     "number": "optional short number shown big on screen for this line, e.g. '9.8 m/s²', '-270°C', '3'; else empty"}
   ],
   "scenes": [{"prompt": "image prompt"}],
   "youtube": {"title": "max 70 chars, no clickbait lies", "description": "2 short sentences", "tags": ["..."]},
   "sources": ["only for true stories: fact + source"]
 }
-Rules for lines: 10-16 lines. Each line is one or two short sentences. "scene" is an index into "scenes"
+Rules for lines: {LINES} lines, {WORDS} words in total (captions). Each line is one or two short sentences. "scene" is an index into "scenes"
 (0-based). Scene 0 is the title card background and is used only by the title_card, so lines start at scene 1
 and move forward through the scenes in order (several consecutive lines may share a scene).
 "pause" is the silence after the line in seconds (0.2-0.8); the final line has pause 0.
@@ -37,6 +38,13 @@ Never include text, letters, logos or real people in images."""
 
 def _profile_text(p: dict) -> str:
     rules = "\n".join(f"- {r}" for r in p.get("story_rules", []))
+    if p.get("characters"):
+        rules += ("\n- RECURRING CHARACTERS (describe them exactly like this in EVERY image prompt where they appear):\n"
+                  + str(p["characters"]).strip())
+    if p.get("channel_sign"):
+        rules += (f"\n- In exactly ONE scene (not scene 0) hide the channel name as readable text on an object in the "
+                  f"background (billboard, T-shirt, truck, poster). Write it in that prompt as: a sign that reads "
+                  f"\"{p['channel_sign']}\". No other text in any image.")
     return (f"CHANNEL: {p.get('name')}\nLANGUAGE: {p.get('language', 'en')}\nFORMAT:\n{p.get('format', '')}\n"
             f"TITLE CARD:\n{p.get('title_card', '')}\nSTORY RULES:\n{rules}\n"
             f"IMAGE STYLE (append to every prompt):\n{p.get('image_style', '').strip()}\n")
@@ -48,8 +56,11 @@ def write(profile: dict, recent_topics: list[str], topic: str | None = None) -> 
     ask = (f"Write the script for ONE new Short about: {topic}." if topic else
            "Pick a fresh story concept for the next Short. Ideas the channel likes (use as inspiration, "
            f"do not repeat exactly): {', '.join(profile.get('topics_seed', []))}.")
-    user = (f"{_profile_text(profile)}\nN (number of scenes) = {n}\n\nALREADY USED - do not repeat these concepts:\n"
-            f"{avoid}\n\n{ask}\n\n{SCHEMA_HINT}")
+    ln = profile.get("length") or {}
+    w, l = ln.get("words", [105, 135]), ln.get("lines", [10, 16])
+    hint = SCHEMA_HINT.replace("{LINES}", f"{l[0]}-{l[1]}").replace("{WORDS}", f"{w[0]}-{w[1]}")
+    user = (f"{_profile_text(profile)}\nN (number of scenes) = {n}\n\nALREADY USED on this studio's channels - "
+            f"do not repeat these concepts:\n{avoid}\n\n{ask}\n\n{hint}")
     data = openai_api.chat_json(SYSTEM, user)
     return validate(data, n)
 
@@ -72,7 +83,8 @@ def validate(data: dict, n: int) -> dict:
         if lines and sc < lines[-1]["scene"]:  # scene idu samo naprijed
             sc = lines[-1]["scene"]
         pause = float(ln.get("pause", 0.35))
-        lines.append({"caption": cap, "say": say, "scene": sc, "pause": min(max(pause, 0.0), 1.0)})
+        num = str(ln.get("number") or "").strip()[:14]
+        lines.append({"caption": cap, "say": say, "scene": sc, "pause": min(max(pause, 0.0), 1.0), "number": num})
     if len(lines) < 5:
         raise ValueError("Premalo rečenica u scenariju")
     lines[-1]["pause"] = 0.0

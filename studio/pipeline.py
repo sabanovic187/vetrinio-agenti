@@ -8,8 +8,11 @@ from . import config, db, images, render, tg, voice, writer
 
 
 def recent_topics(office_id: int) -> list[str]:
+    """Teme ovog kanala + zadnje teme ostalih kanala u studiju (da se kanali ne preklapaju)."""
     rows = db.q("SELECT title, script FROM jobs WHERE office_id = ? AND script IS NOT NULL "
                 "ORDER BY id DESC LIMIT 40", (office_id,))
+    rows += db.q("SELECT title, script FROM jobs WHERE office_id != ? AND script IS NOT NULL "
+                 "ORDER BY id DESC LIMIT 40", (office_id,))
     out = []
     for r in rows:
         try:
@@ -37,7 +40,14 @@ def run(job_id: int, write_fn=None, image_fn=None) -> None:
 
         db.set_job(job_id, step="images")
         style = prof.get("image_style", "").strip()
-        prompts = [p if style.split(",")[0].lower() in p.lower() else f"{p}. {style}" for p in script["scenes"]]
+        chars = str(prof.get("characters") or "").strip()
+        prompts = []
+        for p in script["scenes"]:
+            if chars and not any(w in p.lower() for w in ("hoodie", "terrier")):
+                p = f"{p}. Characters (keep identical): {chars}"
+            if style.split(",")[0].lower() not in p.lower():
+                p = f"{p}. {style}"
+            prompts.append(p)
         if image_fn:
             paths, source, n_openai = image_fn(prompts, folder), "test", 0
         else:
@@ -50,12 +60,13 @@ def run(job_id: int, write_fn=None, image_fn=None) -> None:
                             str(folder / "voice.wav"))
         timeline = [{"caption": script["title_card"], "scene": 0, "start": spans[0][0], "end": spans[0][1]}]
         for l, (a, b) in zip(script["lines"], spans[1:]):
-            timeline.append({"caption": l["caption"], "scene": l["scene"], "start": a, "end": b})
+            timeline.append({"caption": l["caption"], "scene": l["scene"], "start": a, "end": b,
+                             "number": l.get("number", "")})
 
         db.set_job(job_id, step="render")
         mp4, thumb = folder / "short.mp4", folder / "thumb.jpg"
         render.render(paths, script["title_card"], timeline, str(folder / "voice.wav"), str(mp4), str(thumb),
-                      prof.get("sound"))
+                      prof.get("sound"), music=pick_music(office["slug"]))
         db.set_job(job_id, status="review", step=None, video=str(mp4), thumb=str(thumb))
         _notify_ready(job_id, office, script)
     except Exception as e:  # noqa: BLE001
@@ -63,6 +74,18 @@ def run(job_id: int, write_fn=None, image_fn=None) -> None:
         traceback.print_exc()
         tg.send(office.get("telegram_chat_id"),
                 f"⚠️ Video #{job_id} nije napravljen: {tg.esc(str(e)[:300])}")
+
+
+def music_dir(slug: str):
+    d = config.DATA / "music" / slug
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def pick_music(slug: str) -> str | None:
+    import random
+    tracks = sorted(p for p in music_dir(slug).iterdir() if p.suffix.lower() in (".mp3", ".wav", ".m4a", ".ogg"))
+    return str(random.choice(tracks)) if tracks else None
 
 
 def _notify_ready(job_id: int, office: dict, script: dict) -> None:
