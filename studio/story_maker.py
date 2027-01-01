@@ -11,7 +11,7 @@ from . import animate, openai_api
 from .story_ideas import FX, LIGHTS, MOVES, READY, by_title, next_ready
 
 HERE = Path(__file__).resolve().parent / "story"
-MODEL, FPS, MAX_LEN, PASS = "gpt-5.5", 30, 58.5, 8.0
+MODEL, FPS, MAX_LEN, PASS = "gpt-5.5", 30, 52.0, 8.0
 STYLE = ("Dark moody cartoon illustration, graphic novel look, flat cel shading, midnight blues and sickly greens with one warm accent, "
          "one strong light source so that the main subject is clearly lit and easy to read on a small phone screen, not underexposed, "
          "one clear focal point, eerie but not gory, vertical composition with the main subject in the middle and nothing important in the bottom quarter, "

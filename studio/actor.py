@@ -16,7 +16,7 @@ VOICES = {"man": ("cedar", "ash", "echo"), "woman": ("marin", "coral", "shimmer"
 KOKORO = {"man": ("am_michael", .95), "woman": ("af_heart", .92), "chuck": ("am_puck", 1.12)}
 STYLE = {
     "story": "A real person telling one friend, late at night, the scariest thing that ever happened to them. Close to the microphone, intimate, natural, "
-             "never like an announcer. It starts warm and ordinary, sometimes with a small laugh. Then doubt, then real fear in the voice, breath getting shorter. "
+             "never like an announcer. Normal conversational speed, never drawn out; only the two or three scariest lines are slow. It starts warm and ordinary, sometimes with a small laugh. Then doubt, then real fear in the voice, breath getting shorter. "
              "The last line is almost a whisper, slow and frozen.",
     "chuck": "A very funny, lively storyteller who loves science and explains it to a friend so that even a child understands. Fast and playful, clearly quicker than normal conversation, big changes in "
              "energy: real curiosity in questions, excitement when it goes well, mock seriousness before things go wrong, completely dry and flat on the punchline. "
@@ -24,7 +24,7 @@ STYLE = {
 }
 PAUSE = {",": .2, ";": .28, ":": .28, ".": .42, "!": .42, "?": .5}   # najmanja tišina poslije znaka, u sekundama
 BREAK = {"story": .62, "chuck": .5}                                                         # kraj cjeline (" /" u scenariju)
-MAX_SILENCE = {"story": 1.15, "chuck": .7}                            # duža tišina unutar snimka se skrati
+MAX_SILENCE = {"story": .95, "chuck": .7}                            # duža tišina unutar snimka se skrati
 
 
 def _plain(s: str) -> list[str]:
