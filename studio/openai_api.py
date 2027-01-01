@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 
 import httpx
 
@@ -35,13 +36,69 @@ def _post(path: str, payload: dict, timeout: float = 180) -> dict:
     return r.json()
 
 
+def list_models() -> list[str]:
+    r = httpx.get(f"{BASE}/models", timeout=30, headers={"Authorization": f"Bearer {_key()}"})
+    if r.status_code >= 400:
+        raise OpenAIError(f"OpenAI {r.status_code}: ne mogu pročitati listu modela")
+    return [m["id"] for m in r.json().get("data", [])]
+
+
+def _version(mid: str) -> tuple:
+    """'gpt-5.2-mini-2026-03-01' -> (5, 2, datum) za poređenje (veće = novije)."""
+    m = re.match(r"gpt-(?:image-)?(\d+)(?:\.(\d+))?", mid)
+    if not m:
+        return (0, 0, "")
+    return (int(m.group(1)), int(m.group(2) or 0), mid)
+
+
+BAD = ("audio", "realtime", "search", "transcribe", "tts", "codex", "instruct", "embedding", "moderation", "nano")
+
+
+def best_model(kind: str) -> str:
+    """Najnoviji dostupni model: 'text' = gpt-X-mini, 'image' = gpt-image(-mini)."""
+    ids = list_models()
+    if kind == "image":
+        cands = [i for i in ids if i.startswith("gpt-image")]
+        if cands:  # najnovija generacija, u njoj jeftinija 'mini' verzija ako postoji
+            top = max(_version(i)[:2] for i in cands)
+            gen = [i for i in cands if _version(i)[:2] == top]
+            minis = [i for i in gen if "mini" in i] or gen
+        else:
+            minis = []
+    else:
+        cands = [i for i in ids if re.match(r"gpt-\d", i) and not any(b in i for b in BAD) and "image" not in i]
+        minis = [i for i in cands if "mini" in i] or cands
+    if not minis:
+        raise OpenAIError(f"Na OpenAI nalogu nema dostupnog modela za {kind}")
+    # bez datuma u nazivu (alias) ima prednost pred verzijom s datumom iste generacije
+    minis.sort(key=lambda i: (_version(i)[:2], not re.search(r"\d{4}-\d{2}-\d{2}", i)))
+    return minis[-1]
+
+
+def _model_gone(e: Exception) -> bool:
+    t = str(e).lower()
+    return any(k in t for k in ("deprecated", "does not exist", "model_not_found", "not found", "no longer available"))
+
+
+def _switch(kind: str) -> str:
+    from . import store
+    new = best_model(kind)
+    store.update({"text_model" if kind == "text" else "image_model": new})
+    return new
+
+
 def chat_json(system: str, user: str, model: str | None = None) -> dict:
     model = model or config.settings()["text_model"]
-    data = _post("/chat/completions", {
-        "model": model,
-        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-        "response_format": {"type": "json_object"},
-    })
+    payload = {"model": model,
+               "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+               "response_format": {"type": "json_object"}}
+    try:
+        data = _post("/chat/completions", payload)
+    except OpenAIError as e:
+        if not _model_gone(e):
+            raise
+        payload["model"] = _switch("text")   # model ugašen: prelazimo na najnoviji dostupni i pamtimo ga
+        data = _post("/chat/completions", payload)
     text = data["choices"][0]["message"]["content"]
     try:
         return json.loads(text)
@@ -51,8 +108,14 @@ def chat_json(system: str, user: str, model: str | None = None) -> dict:
 
 def image(prompt: str, out_path: str, size: str = "1024x1536") -> str:
     s = config.settings()
-    data = _post("/images/generations", {"model": s["image_model"], "prompt": prompt, "size": size,
-                                         "quality": s["image_quality"], "n": 1}, timeout=240)
+    payload = {"model": s["image_model"], "prompt": prompt, "size": size, "quality": s["image_quality"], "n": 1}
+    try:
+        data = _post("/images/generations", payload, timeout=240)
+    except OpenAIError as e:
+        if not _model_gone(e):
+            raise
+        payload["model"] = _switch("image")
+        data = _post("/images/generations", payload, timeout=240)
     item = data["data"][0]
     if item.get("b64_json"):
         raw = base64.b64decode(item["b64_json"])

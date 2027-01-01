@@ -438,6 +438,18 @@ def admin_save_settings(body: dict, studio: str | None = Cookie(default=None)) -
     return store.public_view()
 
 
+@app.get("/api/admin/models")
+def admin_models(studio: str | None = Cookie(default=None)) -> dict:
+    _admin(studio)
+    from . import openai_api
+    try:
+        ids = openai_api.list_models()
+        return {"text": openai_api.best_model("text"), "image": openai_api.best_model("image"),
+                "all": sorted(i for i in ids if i.startswith("gpt-"))}
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, str(e))
+
+
 @app.get("/api/admin/users")
 def admin_users(studio: str | None = Cookie(default=None)) -> list[dict]:
     _admin(studio)
