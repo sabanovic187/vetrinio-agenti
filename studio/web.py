@@ -330,6 +330,16 @@ def music_delete(office_id: int, name: str, studio: str | None = Cookie(default=
     return {"ok": True}
 
 
+@app.get("/api/office/{office_id}/profile/template/{name}")
+def profile_from_template(office_id: int, name: str, studio: str | None = Cookie(default=None)) -> dict:
+    """Šablon kao prijedlog profila (ne sprema se dok korisnik ne klikne Sačuvaj)."""
+    u = _user(studio)
+    _office_for(u, office_id)
+    if name not in config.profile_templates():
+        raise HTTPException(404, "Nema šablona")
+    return {"profile_yaml": yaml.safe_dump(config.profile_template(name), allow_unicode=True, sort_keys=False, width=110)}
+
+
 class Idea(BaseModel):
     idea: str
 
