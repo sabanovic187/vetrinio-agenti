@@ -84,9 +84,30 @@ function inviteView(token) {
   };
 }
 
+function setupView() {
+  $("#app").innerHTML = `<div class="center"><div class="card login">
+    <b style="font-size:20px">Prvo pokretanje Studija</b>
+    <span class="mute">Otvori admin nalog. Kod stiže na tvoj Vetrinio Telegram.</span>
+    <button class="ghost" id="send">Pošalji kod na Telegram</button>
+    <input id="c" placeholder="Kod iz Telegrama" inputmode="numeric">
+    <input id="u" placeholder="Korisničko ime (npr. tvoje ime)" autocomplete="username">
+    <input id="p1" type="password" placeholder="Lozinka (bar 10 znakova)" autocomplete="new-password">
+    <input id="p2" type="password" placeholder="Ponovi lozinku" autocomplete="new-password">
+    <div class="err" id="e"></div><button id="go">Otvori admin nalog</button></div></div>`;
+  $("#send").onclick = async () => { try { await api("/api/setup/code", {method:"POST"}); $("#e").style.color = "var(--ok)"; $("#e").textContent = "Kod je poslan na Telegram."; }
+                                     catch (e) { $("#e").style.color = ""; $("#e").textContent = e.message; } };
+  $("#go").onclick = async () => {
+    if ($("#p1").value !== $("#p2").value) return $("#e").textContent = "Lozinke se ne poklapaju";
+    try { await api("/api/setup", {method:"POST", body:{code:$("#c").value, username:$("#u").value, password:$("#p1").value}});
+          history.replaceState(null, "", "/"); TAB = "admin"; boot(); }
+    catch (e) { $("#e").style.color = ""; $("#e").textContent = e.message; }
+  };
+}
+
 async function boot() {
   const m = location.pathname.match(/^\/pozivnica\/(.+)$/);
   if (m) return inviteView(m[1]);
+  try { if ((await api("/api/setup")).needed) return setupView(); } catch {}
   try { ME = await api("/api/me"); } catch (e) { return loginView(); }
   if (!ME.offices.length && !ME.user.is_admin) return loginView("Nemaš dodijeljenu kancelariju.");
   OFFICE = OFFICE || (ME.offices[0] && ME.offices[0].id);
@@ -166,7 +187,7 @@ function settingsView(s) {
 }
 
 async function adminView() {
-  const users = await api("/api/admin/users");
+  const [users, st] = await Promise.all([api("/api/admin/users"), api("/api/admin/settings")]);
   const tpl = ME.templates.map(t => `<option>${t}</option>`).join("");
   $("#view").innerHTML = `<div class="card" style="margin-bottom:16px"><b>Nova kancelarija</b>
     <div class="row" style="margin-top:10px">
@@ -175,9 +196,30 @@ async function adminView() {
       <input id="ou" placeholder="korisničko ime vlasnika">
       <button id="oc">Napravi</button></div>
     <div id="inv" style="margin-top:12px"></div></div>
+    <div class="card" style="margin-bottom:16px"><b>Podešavanja studija</b>
+      <div class="mute" style="font-size:13px;margin:4px 0 12px">Ključeve upisuješ samo ovdje. Nakon spremanja se više ne prikazuju (samo ✓ da su postavljeni).</div>
+      <div class="row" style="align-items:flex-end">
+        <div style="flex:1;min-width:260px"><label>OpenAI API ključ ${st.openai_key_set ? "✓ postavljen" : "— nije postavljen"}</label><input id="s_oa" type="password" autocomplete="off" placeholder="${st.openai_key_set ? "ostavi prazno = ne mijenjaj" : "sk-..."}" style="width:100%"></div>
+        <div style="flex:1;min-width:260px"><label>Telegram bot studija (token) ${st.telegram_token_set ? "✓ postavljen" : "— nije postavljen"}</label><input id="s_tg" type="password" autocomplete="off" placeholder="${st.telegram_token_set ? "ostavi prazno = ne mijenjaj" : "123456:ABC..."}" style="width:100%"></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div><label>Model za tekst</label><input id="s_tm" value="${esc(st.text_model)}"></div>
+        <div><label>Model za slike</label><input id="s_im" value="${esc(st.image_model)}"></div>
+        <div><label>Kvalitet slika</label><select id="s_iq">${["low","medium","high"].map(q => `<option ${q===st.image_quality?"selected":""}>${q}</option>`).join("")}</select></div>
+        <div><label>OpenAI slika dnevno (max)</label><input id="s_lim" type="number" min="0" max="500" value="${st.max_openai_images_per_day}" style="width:110px"></div>
+        <div><label>Javna adresa</label><input id="s_url" value="${esc(st.public_url)}"></div>
+      </div>
+      <div class="row" style="margin-top:12px"><button id="s_save">Sačuvaj podešavanja</button><span class="mute" id="s_msg"></span></div>
+      <div style="margin-top:14px"><label>Token radnika za tvoj računar (za kasnije, ComfyUI)</label><div class="copy">${esc(st.worker_token)}</div>
+        <button class="ghost" id="s_wt" style="margin-top:6px">Napravi novi token</button></div></div>
     <div class="card"><b>Korisnici</b><div style="margin-top:10px">${users.map(u => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)">
       <span style="min-width:140px">${esc(u.username)}${u.is_admin ? " (admin)" : ""}</span><span class="mute" style="flex:1">${esc(u.office || "—")} · ${u.active ? "aktivan" : "čeka pozivnicu"}</span>
       <button class="ghost" data-inv="${esc(u.username)}">Nova pozivnica</button></div>`).join("")}</div></div>`;
+  const saveSt = async extra => { try { await api("/api/admin/settings", {method:"POST", body:{openai_key:$("#s_oa").value, telegram_token:$("#s_tg").value,
+      text_model:$("#s_tm").value, image_model:$("#s_im").value, image_quality:$("#s_iq").value, max_openai_images_per_day:+$("#s_lim").value,
+      public_url:$("#s_url").value, ...extra}}); adminView(); } catch (e) { $("#s_msg").textContent = e.message; } };
+  $("#s_save").onclick = () => saveSt({});
+  $("#s_wt").onclick = () => confirm("Stari token radnika prestaje raditi. Nastaviti?") && saveSt({regenerate_worker_token:true});
   const showInv = url => $("#inv").innerHTML = `<label>Pošalji ovaj link vlasniku (vrijedi 3 dana; na njemu postavlja svoju lozinku):</label><div class="copy">${esc(url)}</div>`;
   $("#oc").onclick = async () => { try { const r = await api("/api/admin/office", {method:"POST", body:{name:$("#on").value, template:$("#ot").value, username:$("#ou").value}});
     ME = await api("/api/me"); showInv(r.invite); } catch (e) { alert(e.message); } };

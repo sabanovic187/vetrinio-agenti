@@ -16,9 +16,10 @@ class OpenAIError(RuntimeError):
 
 
 def _key() -> str:
-    k = config.env("STUDIO_OPENAI_API_KEY") or config.env("OPENAI_API_KEY")
+    from . import store
+    k = store.get("openai_key")
     if not k:
-        raise OpenAIError("Nedostaje STUDIO_OPENAI_API_KEY u studio/.env")
+        raise OpenAIError("OpenAI ključ nije upisan (Admin → Podešavanja)")
     return k
 
 

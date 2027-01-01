@@ -7,7 +7,8 @@ from . import config
 
 
 def _url(method: str) -> str | None:
-    tok = config.env("STUDIO_TELEGRAM_BOT_TOKEN")
+    from . import store
+    tok = store.get("telegram_token")
     return f"https://api.telegram.org/bot{tok}/{method}" if tok else None
 
 

@@ -12,7 +12,7 @@ from fastapi import Cookie, FastAPI, File, Header, HTTPException, Request, Respo
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
-from . import auth, config, db, images, runner, tg
+from . import auth, config, db, images, runner, store, tg
 
 _stop = None
 
@@ -66,6 +66,7 @@ def _job_for(u: dict, job_id: int) -> dict:
 
 
 @app.get("/", response_class=HTMLResponse)
+@app.get("/setup", response_class=HTMLResponse)
 @app.get("/pozivnica/{tok}", response_class=HTMLResponse)
 def page(tok: str | None = None) -> str:
     return PAGE
@@ -74,6 +75,65 @@ def page(tok: str | None = None) -> str:
 @app.get("/health")
 def health() -> dict:
     return {"ok": True, "worker_online": images.worker_online()}
+
+
+# --- prvo pokretanje: admin nalog uz kod na vlasnikov (Vetrinio) Telegram -------------
+
+def _needs_setup() -> bool:
+    return not db.one("SELECT 1 FROM users WHERE is_admin = 1 AND pass_hash IS NOT NULL")
+
+
+@app.get("/api/setup")
+def setup_state() -> dict:
+    return {"needed": _needs_setup()}
+
+
+@app.post("/api/setup/code")
+def setup_code() -> dict:
+    if not _needs_setup():
+        raise HTTPException(400, "Admin već postoji")
+    tok, chat = config.env("STUDIO_SETUP_TG_TOKEN"), config.env("STUDIO_SETUP_CHAT_ID")
+    if not (tok and chat):
+        raise HTTPException(503, "Telegram vlasnika nije dostupan serveru")
+    last = db.kv_get("setup_code_sent", 0)
+    if time.time() - last < 60:
+        raise HTTPException(429, "Kod je upravo poslan. Sačekaj minutu.")
+    code = f"{secrets.randbelow(10**6):06d}"
+    db.kv_set("setup_code", {"code": code, "exp": time.time() + 900, "tries": 0})
+    db.kv_set("setup_code_sent", time.time())
+    import httpx
+    httpx.post(f"https://api.telegram.org/bot{tok}/sendMessage", timeout=20,
+               json={"chat_id": chat, "text": f"🎬 Kod za otvaranje admin naloga u Studiju: {code}\n(vrijedi 15 min)"})
+    return {"ok": True}
+
+
+class Setup(BaseModel):
+    code: str
+    username: str
+    password: str
+
+
+@app.post("/api/setup")
+def setup_admin(body: Setup, response: Response) -> dict:
+    if not _needs_setup():
+        raise HTTPException(400, "Admin već postoji")
+    c = db.kv_get("setup_code") or {}
+    if not c or time.time() > c["exp"] or c["tries"] >= 5:
+        raise HTTPException(400, "Kod je istekao. Zatraži novi.")
+    if not secrets.compare_digest(body.code.strip(), c["code"]):
+        c["tries"] += 1
+        db.kv_set("setup_code", c)
+        raise HTTPException(400, "Pogrešan kod")
+    uname = re.sub(r"[^a-z0-9_.-]", "", body.username.strip().lower())
+    if not uname or len(body.password) < 10:
+        raise HTTPException(400, "Korisničko ime je obavezno, a lozinka mora imati bar 10 znakova")
+    u = db.one("SELECT id FROM users WHERE username = ?", (uname,))
+    uid = u["id"] if u else db.ex("INSERT INTO users(username) VALUES (?)", (uname,))
+    db.ex("UPDATE users SET is_admin = 1, pass_hash = ? WHERE id = ?", (auth.hash_pw(body.password), uid))
+    db.kv_set("setup_code", None)
+    response.set_cookie(auth.COOKIE, auth.make_session(uid), max_age=auth.SESSION_DAYS * 86400,
+                        httponly=True, secure=config.settings()["public_url"].startswith("https"), samesite="strict")
+    return {"ok": True}
 
 
 class Login(BaseModel):
@@ -287,6 +347,21 @@ def admin_reinvite(username: str, studio: str | None = Cookie(default=None)) -> 
     return {"invite": auth.new_invite(u["id"])}
 
 
+@app.get("/api/admin/settings")
+def admin_settings(studio: str | None = Cookie(default=None)) -> dict:
+    _admin(studio)
+    return store.public_view()
+
+
+@app.post("/api/admin/settings")
+def admin_save_settings(body: dict, studio: str | None = Cookie(default=None)) -> dict:
+    _admin(studio)
+    if body.pop("regenerate_worker_token", False):
+        store.worker_token(regenerate=True)
+    store.update(body)
+    return store.public_view()
+
+
 @app.get("/api/admin/users")
 def admin_users(studio: str | None = Cookie(default=None)) -> list[dict]:
     _admin(studio)
@@ -297,7 +372,7 @@ def admin_users(studio: str | None = Cookie(default=None)) -> list[dict]:
 # --- radnik na tvom računaru (slike) -------------------------------------------------
 
 def _worker(token: str | None) -> None:
-    good = config.env("STUDIO_WORKER_TOKEN")
+    good = store.worker_token()
     if not good or not token or not secrets.compare_digest(token, good):
         raise HTTPException(401, "Neovlašteno")
     db.kv_set("worker_seen", time.time())

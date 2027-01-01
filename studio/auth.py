@@ -28,10 +28,8 @@ def check_pw(pw: str, stored: str | None) -> bool:
 
 
 def _secret() -> bytes:
-    s = config.env("STUDIO_SECRET")
-    if not s or len(s) < 24:
-        raise RuntimeError("STUDIO_SECRET nije postavljen (min. 24 znaka) u studio/.env")
-    return s.encode()
+    from . import store
+    return store.session_secret().encode()
 
 
 def make_session(user_id: int) -> str:

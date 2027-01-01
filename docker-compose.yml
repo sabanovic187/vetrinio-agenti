@@ -126,6 +126,10 @@ services:
     env_file:
       - path: studio/.env
         required: false
+    environment:
+      # samo za prvo pokretanje: kod za admin nalog stiže na vlasnikov Vetrinio Telegram
+      STUDIO_SETUP_TG_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      STUDIO_SETUP_CHAT_ID: ${TELEGRAM_OWNER_CHAT_ID:-}
     volumes:
       - studiodata:/data
     expose: ["8300"]

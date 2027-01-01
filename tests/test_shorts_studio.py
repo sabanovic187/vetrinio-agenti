@@ -8,6 +8,7 @@ import pytest
 os.environ.setdefault("STUDIO_DATA", tempfile.mkdtemp())
 os.environ.setdefault("STUDIO_SECRET", "x" * 40)
 os.environ["STUDIO_RUNNER"] = "0"
+os.environ["STUDIO_PUBLIC_URL"] = "http://testserver"
 os.environ["STUDIO_WORKER_TOKEN"] = "w" * 40
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -83,6 +84,30 @@ def test_worker_flow(setup):
     png = b"\x89PNG\r\n\x1a\n" + b"0" * 100
     assert c.post(f"/api/worker/task/{t['id']}", headers=h, files={"image": ("a.png", png, "image/png")}).status_code == 200
     assert db.one("SELECT status FROM image_tasks WHERE id = ?", (t["id"],))["status"] == "done"
+
+
+def test_first_run_setup(monkeypatch):
+    import httpx
+    from studio import web
+    sent = {}
+    monkeypatch.setenv("STUDIO_SETUP_TG_TOKEN", "t")
+    monkeypatch.setenv("STUDIO_SETUP_CHAT_ID", "1")
+    monkeypatch.setattr(httpx, "post", lambda url, **kw: sent.update(kw["json"]) or None)
+    db.ex("UPDATE users SET is_admin = 0 WHERE username = 'admin'")   # simuliraj prazan studio
+    try:
+        c = TestClient(app)
+        assert c.get("/api/setup").json()["needed"] is True
+        assert c.post("/api/setup/code").status_code == 200
+        code = sent["text"].split(": ")[1].split()[0]
+        assert c.post("/api/setup", json={"code": "000000" if code != "000000" else "111111", "username": "x", "password": "y" * 12}).status_code == 400
+        assert c.post("/api/setup", json={"code": code, "username": "Boss", "password": "y" * 12}).status_code == 200
+        assert c.get("/api/setup").json()["needed"] is False
+        assert c.get("/api/admin/settings").status_code == 200
+        r = c.post("/api/admin/settings", json={"openai_key": "sk-test", "max_openai_images_per_day": 9999}).json()
+        assert r["openai_key_set"] is True and "openai_key" not in r and r["max_openai_images_per_day"] == 500
+        assert c.post("/api/setup/code").status_code == 400
+    finally:
+        db.ex("UPDATE users SET is_admin = 1 WHERE username = 'admin'")
 
 
 def test_writer_validate():

@@ -21,16 +21,10 @@ def env(name: str, default: str | None = None) -> str | None:
 
 
 def settings() -> dict:
-    """Globalna podešavanja (modeli, limiti). Mogu se mijenjati bez diranja koda."""
-    base = {
-        "text_model": env("STUDIO_TEXT_MODEL", "gpt-5-mini"),
-        "image_model": env("STUDIO_IMAGE_MODEL", "gpt-image-1-mini"),
-        "image_quality": env("STUDIO_IMAGE_QUALITY", "medium"),
-        # tvrdi dnevni limit OpenAI slika za SVE kancelarije zajedno (zaštita budžeta)
-        "max_openai_images_per_day": int(env("STUDIO_MAX_OPENAI_IMAGES_PER_DAY", "60")),
-        "public_url": env("STUDIO_PUBLIC_URL", "http://localhost:8300"),
-    }
-    return base
+    """Modeli, limiti i javna adresa: admin ih mijenja u kancelariji (Admin → Podešavanja)."""
+    from . import store
+    return {k: store.get(k) for k in ("text_model", "image_model", "image_quality",
+                                      "max_openai_images_per_day", "public_url")}
 
 
 def profile_template(name: str) -> dict:
