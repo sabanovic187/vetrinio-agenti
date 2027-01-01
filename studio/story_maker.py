@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -80,7 +81,7 @@ What makes these stories work:
 
 JSON: {{"topic": "...", "title": "video title, max 70 characters",
 "narrator": "man or woman: who says I in this story. The voice and the pictures follow it",
-"look": "how the people and the place look, used for every picture (hair, clothes, age, room)",
+"look": "how the people and the place look, used for every picture (hair, clothes, age, room). One sentence per person that starts with the same words you use in the prompts, like \"The wife has ...\"",
 "lines": [{{"say": "sentence, numbers as words", "gap": 0.25}}],
 "shots": [{{"at": "0", "move": "push", "fx": ["buzz"], "prompt": "what the picture shows"}}]}}
 - line 0 is the question on the title card (8-13 words, ends with ?). 12-20 lines, 95-135 words in total. gap is silence after the line: 0.25, or 0.6 before something important.
@@ -135,8 +136,28 @@ def write(prof: dict, recent: list[str], topic: str | None = None) -> dict:
     return s
 
 
+SAME = {"father": "man", "husband": "man", "mother": "woman", "wife": "woman", "receptionist": "woman", "daughter": "girl", "son": "boy"}
+
+
+def _look(s: dict, prompt: str) -> str:
+    """Opis samo onih ljudi koji su na toj slici; inače slikar nacrta i one kojih tu ne smije biti."""
+    out, here = [], prompt.lower()
+    for part in re.split(r"(?<=\.)\s+", s["look"].strip()):
+        m = re.match(r"(?:the|his|her|my|an?)\s+(.{2,40}?)\s+(is|are|has|have|wears?)\b(.*)", part.lower())
+        who = m[1] if m else ""
+        kind = re.search(r"\b(man|woman|girl|boy)\b", m[3]) if m else None
+        person = bool(kind) or bool(re.search(r"\b(man|woman|girl|boy|cat|dog|people|brother|sister|friend|grandma|grandpa|neighbor|%s)\b" % "|".join(SAME), who))
+        if not person:
+            out.append(part); continue
+        names = {who, SAME.get(who.split()[-1], "")} | ({kind[1]} if kind and not re.search("old|brother|sister|friend|neighbor", who) else set())
+        names |= {"men"} if "man" in names or "brother" in who else set()
+        if "crayon drawing" not in here[:40] and any(n and re.search(rf"\b{re.escape(n)}\b", here) for n in names):
+            out.append(part)
+    return " ".join(out)
+
+
 def prompts(s: dict) -> list[str]:
-    return [f"{x['prompt']}. If these people or this place are in the picture, draw them exactly like this: {s['look']} STYLE: {STYLE}" for x in s["shots"]]
+    return [f"{x['prompt']}. Show only what is described here, add no other people. Reference for how things look: {_look(s, x['prompt'])} STYLE: {STYLE}" for x in s["shots"]]
 
 
 def review(s: dict, paths: list[str], folder: Path, model: str | None = None) -> dict[int, str]:
@@ -154,7 +175,7 @@ def review(s: dict, paths: list[str], folder: Path, model: str | None = None) ->
         "You check illustrations for a scary story video before it is published. Answer with JSON only.",
         f"The sheet shows numbered pictures. What each one must show:\n{want}\n\nPeople and place: {s['look']}\nThe narrator is a {narrator(s)}. When the narrator is in a picture it must be that {narrator(s)}.\n\n"
         "List only pictures with a REAL problem a viewer would notice: the important thing is missing or wrong (wrong count, wrong person, twist not visible), "
-        "the same person looks clearly different, broken anatomy, readable gibberish text, too dark to understand, gore. Small differences are fine.\n"
+        "an extra person who should not be there, the same person looks clearly different, broken anatomy, readable gibberish text, too dark to understand, gore. Small differences are fine.\n"
         'Return {"bad": [{"n": 3, "why": "...", "prompt": "full new description of that picture that avoids the problem"}]}, at most 5, or {"bad": []}.',
         model=model or MODEL, images=[str(folder / "pictures.jpg")], timeout=300)
     out = {}

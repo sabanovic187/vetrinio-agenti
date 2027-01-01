@@ -354,3 +354,24 @@ def test_pauses_follow_punctuation():
     g1, g2 = ws[1][1] - ws[0][2], ws[2][1] - ws[1][2]
     assert abs(len(y) / sr - (1.32 + .14 + .36)) < .05
     assert g2 > g1 + .15 and abs(ws[2][1] - 1.42) < .05
+
+
+def test_pictures_describe_only_people_in_them():
+    from studio import story_maker as sm
+    s = sm.check(sm.READY[1])
+    p = sm.prompts(s)
+    porch = next(x for x in p if "standing barefoot" in x)
+    assert "messy black hair" in porch and "red hair" not in porch
+    assert "red hair" in p[1] and "messy black hair" in p[1]
+    assert "red hair" not in p[0] and "blue striped pajamas" not in p[0]
+
+
+def test_slow_whisper_is_accepted(monkeypatch):
+    import io
+    import numpy as np
+    import soundfile as sf
+    from studio import actor, openai_api
+    b = io.BytesIO()
+    sf.write(b, (.2 * np.sin(np.arange(24000 * 6) * .05)).astype("float32"), 24000, format="WAV")
+    monkeypatch.setattr(openai_api, "speech", lambda *a, **k: {"wav": b.getvalue(), "transcript": "Who are you talking to?"})
+    assert len(actor._act("Who are you talking to?", "", "", "story", "marin")[0]) == 24000 * 6

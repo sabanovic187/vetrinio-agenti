@@ -2,6 +2,7 @@
 tačka = jasna stanka, zarez = kratka. Ako OpenAI glas ne radi, čita Kokoro (bez glume, ali s istim pauzama)."""
 from __future__ import annotations
 
+import difflib
 import io
 import json
 import re
@@ -69,14 +70,16 @@ def _act(text: str, whole: str, note: str, kind: str, voice: str):
               "Respect punctuation: a clear stop with falling tone at every full stop, a short breath at every comma, a real question at every question mark. "
               "Never say the acting notes aloud.")
     last = ""
-    for _ in range(3):
+    for n in range(4):
         a = openai_api.speech(MODEL, voice, system, f"ACTING NOTES:\n{note or 'follow the performance style'}\n\n<read>{text}</read>")
         last = a["transcript"]
-        if _plain(last) == _plain(text):
+        near = difflib.SequenceMatcher(None, _plain(last), _plain(text)).ratio()
+        if near == 1 or (n == 3 and near >= .9):      # sitnica u prepisu (npr. OK / okay) ne ruši cijeli snimak
             x, sr = sf.read(io.BytesIO(a["wav"]), dtype="float32")
             x = x if x.ndim == 1 else x.mean(1)
-            if 1.2 < len(_plain(text)) / max(.1, len(x) / sr) < 6.5:
+            if .5 * len(_trim(x, sr)) / sr < len(_plain(text)) < 7 * len(x) / sr:   # šapat smije biti spor
                 return x, sr
+            last += " (čudna dužina snimka)"
     raise RuntimeError(f"glas nije pročitao tekst tačno: {last[:120]}")
 
 
@@ -93,9 +96,8 @@ def _takes(lines, gr, kind, who, folder) -> tuple[list, int, str]:
             err = e
             if "voice" not in str(e).lower():
                 break
-        except RuntimeError as e:
+        except RuntimeError as e:      # jedna rečenica nije uspjela: probaj drugi glas istog pola
             err = e
-            break
     print("glumac ne radi, čita Kokoro:", err, flush=True)
     from . import voice as kv
     k, (v, sp) = kv._kokoro(), KOKORO[who]
