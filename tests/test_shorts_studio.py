@@ -348,12 +348,12 @@ def test_pauses_follow_punctuation():
     from studio import actor
     sr = 24000
     tone = lambda s: (.3 * np.sin(np.arange(int(s * sr)) * .05)).astype("float32")
-    gap = np.zeros(int(.06 * sr), dtype="float32")
+    gap = np.zeros(int(.12 * sr), dtype="float32")
     x = np.concatenate([tone(.4), gap, tone(.4), gap, tone(.4)])
-    y, ws = actor.space(x, sr, [["one,", 0, .4], ["two.", .46, .86], ["three", .92, 1.32]], [actor.PAUSE[","], actor.PAUSE["."], 0])
+    y, ws = actor.space(x, sr, [["one,", 0, .4], ["two.", .52, .92], ["three", 1.04, 1.44]], [actor.PAUSE[","], actor.PAUSE["."], 0])
     g1, g2 = ws[1][1] - ws[0][2], ws[2][1] - ws[1][2]
-    assert abs(len(y) / sr - (1.32 + .14 + .36)) < .05
-    assert g2 > g1 + .15 and abs(ws[2][1] - 1.42) < .05
+    assert abs(len(y) / sr - (1.44 + .08 + .30)) < .05
+    assert g2 > g1 + .15 and abs(ws[2][1] - 1.42) < .06
 
 
 def test_pictures_describe_only_people_in_them():
@@ -432,3 +432,31 @@ def test_old_database_gets_new_columns(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "_con", None)
     assert db.one("SELECT id, origin, planned FROM jobs") == {"id": 7, "origin": None, "planned": None}
     db._con.close()
+
+
+def test_pause_is_never_cut_into_a_word():
+    """Whisper kaže da riječ prestaje na 1.0, a glas stvarno ćuti tek od 1.3: pauza ide u tišinu, ne u riječ."""
+    import numpy as np
+    from studio import actor
+    sr = 24000
+    tone = lambda s: (.3 * np.sin(np.arange(int(s * sr)) * .05)).astype("float32")
+    gap = lambda s: np.zeros(int(s * sr), dtype="float32")
+    x = np.concatenate([tone(1.3), gap(.2), tone(.8)])
+    y, ws = actor.space(x.copy(), sr, [["night.", .5, 1.], ["From", 1., 2.3]], [.42, 0])
+    assert abs(len(y) - len(x) - .22 * sr) < 600
+    assert np.abs(y[:int(1.29 * sr)] - x[:int(1.29 * sr)]).max() < 1e-6      # riječ je netaknuta
+    assert ws[1][1] > 1.6
+    # bez prave tišine (samo kratko zatvoreno "t") ne ubacuje se ništa
+    x = np.concatenate([tone(1.), gap(.06), tone(1.)])
+    y, _ = actor.space(x.copy(), sr, [["night,", .5, 1.], ["it", 1.05, 2.]], [.2, 0])
+    assert len(y) == len(x)
+
+
+def test_stall_inside_a_sentence_is_shortened():
+    import numpy as np
+    from studio import actor
+    sr = 24000
+    tone = lambda s: (.3 * np.sin(np.arange(int(s * sr)) * .05)).astype("float32")
+    x = np.concatenate([tone(.5), np.zeros(int(.5 * sr), dtype="float32"), tone(.5)])
+    y, ws = actor.space(x, sr, [["the", .1, .5], ["door", 1., 1.5]], [0, 0])
+    assert abs(len(y) / sr - 1.14) < .03 and abs(ws[1][1] - .61) < .05

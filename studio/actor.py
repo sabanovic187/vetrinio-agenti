@@ -115,55 +115,66 @@ def _trim(x, sr):
     return x[max(0, nz[0] - int(.02 * sr)): nz[-1] + int(.09 * sr)] if len(nz) else x
 
 
+STALL = .26     # duža tišina bez znaka usred rečenice zvuči kao zapinjanje
+REAL = .11      # kraća tišina je obično dio riječi (zatvoren p, t, k), a ne pauza; tu se nikad ne siječe
+
+
 def _quiet(x, sr, a, b):
-    """(početak, kraj) najduže tišine između sekundi a i b; ako je nema, najtiša tačka."""
+    """(početak, kraj, najtiša tačka) prave pauze između sekundi a i b, ili None ako glas tu ne zastaje."""
     import numpy as np
     w = int(.01 * sr)
     i0, i1 = max(0, int(a * sr) // w), min(len(x) // w, int(b * sr) // w + 1)
     if i1 <= i0:
-        return a, a
+        return None
     e = np.sqrt((x[i0 * w:i1 * w].reshape(-1, w) ** 2).mean(1))
-    low = e < max(.0025, .035 * float(np.abs(x).max()))
+    low = e < max(.0015, .018 * float(np.abs(x).max()))
     best, s = (0, 0), None
     for i, q in enumerate([*low, False]):
         if q and s is None:
             s = i
         if not q and s is not None:
             best = max(best, (i - s, s)); s = None
-    if best[0]:
-        return (i0 + best[1]) * w / sr, (i0 + best[1] + best[0]) * w / sr
-    m = (i0 + int(e.argmin()) + .5) * w / sr
-    return m, m
+    n, s = best
+    if n * w / sr < REAL:
+        return None
+    k = s + n // 4 + int(e[s + n // 4:s + n - n // 4].argmin())      # sredina tišine, daleko od ruba riječi
+    return (i0 + s) * w / sr, (i0 + s + n) * w / sr, (i0 + k + .5) * w / sr
 
 
 def space(x, sr, words: list, want: list[float], longest: float = 1.15):
-    """Namjesti tišinu poslije svake riječi koja završava znakom. words = [[riječ, start, kraj]], want = najmanja pauza (0 = ne diraj)."""
+    """Namjesti tišinu poslije svake riječi koja završava znakom. words = [[riječ, start, kraj]], want = najmanja pauza (0 = ne diraj).
+    Mijenja se samo tišina koja već postoji: gdje glas ne zastaje, ništa se ne ubacuje (inače se riječ presiječe)."""
     import numpy as np
     fade = int(.006 * sr)
+    words = [list(w) for w in words]
     parts, out, pos, shift = [], [], 0, 0.
     for i, (w, a, b) in enumerate(words):
         out.append([w, a + shift, b + shift])
-        if i + 1 == len(words) or not want[i]:
+        if i + 1 == len(words):
             continue
-        q0, q1 = _quiet(x, sr, max(a, b - .12), words[i + 1][1] + .12)
-        have = q1 - q0
-        delta = want[i] - have if have < want[i] else min(0., longest - have)
-        cut = int((q0 + q1) / 2 * sr)
+        # Whisper zna pomjeriti granicu riječi, pa se pauza traži od sredine ove do pred kraj sljedeće riječi
+        c, d = words[i + 1][1:]
+        found = _quiet(x, sr, max(pos / sr, a + .4 * (b - a)), max(c + .12, d - .12 if d - c > .45 else c))
+        if not found or (not want[i] and found[1] - found[0] < STALL):
+            continue
+        q0, q1, mid = found
+        out[-1][2] = max(out[-1][1] + .05, q0 + shift + .03)
+        words[i + 1][1] = min(max(c if c > q0 + .05 else q1, q1 - .03), d - .05)
+        have, cut = q1 - q0, int(mid * sr)
+        delta = want[i] - have if have < want[i] else min(0., (longest if want[i] else .14) - have)      # zastoj usred rečenice se skrati
         if delta > .015:
             p = x[pos:cut].copy()
             if len(p) > fade:
                 p[-fade:] *= np.linspace(1, 0, fade)
-            rest = x[cut:cut + fade]
-            rest *= np.linspace(0, 1, len(rest))
+            x[cut:cut + fade] *= np.linspace(0, 1, len(x[cut:cut + fade]))
             parts += [p, np.zeros(int(delta * sr), dtype=np.float32)]
             pos = cut
             shift += int(delta * sr) / sr
         elif delta < -.015:
-            k = int(-delta * sr)
-            parts.append(x[pos:cut - k // 2])
-            pos = cut - k // 2 + k
+            k, m = int(-delta * sr), int((q0 + q1) / 2 * sr)
+            parts.append(x[pos:m - k // 2])
+            pos = m - k // 2 + k
             shift -= k / sr
-        out[-1][2] = min(out[-1][2], q0 + shift + .05 if delta <= .015 else q0 + shift - delta + .05)
     parts.append(x[pos:])
     return np.concatenate(parts), out
 
