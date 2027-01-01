@@ -37,6 +37,9 @@ SCENES (pick one): "street" (Chuck on a sidewalk, tall apartment building on the
 high, neighbors in windows), "space" (starfield, big planet surface at the bottom; scene_options.planet: earth|moon|
 mars|jupiter|sun; optional scene_options.far: a second planet in the sky), "ocean" (water surface at h=0, boat on the right
 at x=700, h<0 is underwater with bubbles), "park" (grass, tree on the right, bench on the left).
+Keep Chuck and the dog both visible and apart (at least 250 px between them). Only use a scene where the situation
+is physically possible (gas giants like Jupiter have no surface: use a flying/falling story instead).
+Aim for 20-35 seconds: 6-10 lines in total.
 Coordinates: x from 120 (left) to 960 (right). h = height in pixels above the ground/water surface (0 = standing,
 520 = one floor up in street, negative = underwater in ocean). The camera follows Chuck automatically.
 
@@ -132,6 +135,8 @@ def validate(spec: dict) -> dict:
                 raise ValueError(f"{who}: nepoznata poza {k.get('pose')!r}, dozvoljeno {poses}")
             k["x"] = float(min(max(float(k.get("x", 540)), 80), 1000))
             k["h"] = float(min(max(float(k.get("h", 0)), -3000), 6000))
+            if spec["scene"] != "ocean":  # kroz tlo se ne može (osim malog čučnja pred skok)
+                k["h"] = max(k["h"], -30 if who == "dog" else -15)
     for key in ("gravity", "countdown"):
         if spec.get(key):
             for f in ("off", "on") if key == "gravity" else ("start", "end"):
