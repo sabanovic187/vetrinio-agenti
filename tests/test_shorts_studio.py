@@ -141,19 +141,79 @@ def test_custom_office_profile(setup, monkeypatch):
     assert bane.post(f"/api/office/{o1}/profile/generate", json={"idea": "xxxxxxxxxxxxxxxxxxxxxx"}).status_code == 403
 
 
-def test_anim_validate_and_build():
+def _fake_timing(lines):
+    words, spans, t = [], [], 0.1
+    for i, l in enumerate(lines):
+        a = t
+        for w in l["say"].split():
+            words.append([w, round(t, 2), round(t + 0.25, 2), i])
+            t += 0.28
+        spans.append([a, t])
+        t += l["gap"]
+    return words, spans, t + 1.5
+
+
+def test_anim_examples_validate_and_build():
+    import json
+    from studio import animate, chuck_examples, chuck_writer
+    for e in chuck_examples.ALL:
+        chuck_writer.check_script(e)
+        d = animate.validate_shots(e["direction"], e["lines"])
+        assert animate.validate_shots(json.loads(json.dumps(d)), e["lines"]) == d     # pregled sličica vraća već provjerene kadrove
+        words, spans, dur = _fake_timing(e["lines"])
+        ep = animate.build_ep({"direction": d}, words, spans, dur)
+        assert ep["shots"][0]["t0"] == 0 and abs(ep["shots"][-1]["t1"] - dur) < 1e-6
+        assert all(s["t1"] > s["t0"] for s in ep["shots"])
+        assert all(b["t"] - a["t"] >= 0.8 for a, b in zip(ep["fx"], ep["fx"][1:]))
+
+
+def test_anim_rejects_bad_direction():
     import copy
+    from studio import animate, chuck_examples
+    e = chuck_examples.GRAVITY
+    def bad(change):
+        d = copy.deepcopy(e["direction"])
+        change(d["shots"])
+        with pytest.raises(ValueError):
+            animate.validate_shots(d, e["lines"])
+    bad(lambda s: s[0]["chuck"]["keys"][0].update(do="backflip"))
+    bad(lambda s: s[3].update(at="2.banana"))
+    bad(lambda s: s[0]["chuck"]["keys"][0].update(do="fall"))     # pad na mjestu koje ima tlo
+    bad(lambda s: s.reverse())
+
+
+def test_chuck_writer_flow(monkeypatch):
+    """Cijeli put pisca s lažnim AI-jem: ideje, scenarij, kritičar traži preradu, činjenice, režija s jednom greškom."""
+    import copy, json
+    from studio import chuck_writer as cw, chuck_examples as ce, openai_api
+    g = ce.GRAVITY
+    script = {**{k: copy.deepcopy(g[k]) for k in ("topic", "title", "lines")}, "facts": [], "description": "d", "tags": ["a"]}
+    calls = []
+    broken = copy.deepcopy(g["direction"]); broken["shots"][0]["set"] = "nowhere"
+    def chat(system, user, model=None, images=None, timeout=0):
+        if images:
+            calls.append("review"); return {"ok": True}
+        if system == cw.CRITIC:
+            calls.append("critic"); two = "SCRIPT 1:" in user
+            return {"scores": [6, 9] if two else [6], "best": 1 if two else 0, "notes": ["x"]}
+        if system == cw.guide():
+            calls.append("direct"); return copy.deepcopy(g["direction"] if "REJECTED" in user else broken)
+        if '"ideas"' in user:
+            calls.append("ideas"); return {"ideas": [{"question": "q?", "surprise": 9, "story": 8, "swipe": 20}]}
+        calls.append("write"); return {"scripts": [copy.deepcopy(script)]} if '"scripts"' in user else copy.deepcopy(script)
+    monkeypatch.setattr(openai_api, "chat_json", chat)
+    monkeypatch.setattr(openai_api, "web_json", lambda *a, **k: {"errors": [], "sources": [{"title": "NASA", "url": "https://nasa.gov"}]})
+    s = cw.write({"topics_seed": []}, ["old topic"], None)
+    assert calls == ["ideas", "write", "critic", "write", "critic", "direct", "direct"]
+    assert s["score"] == 9 and s["sources"] and s["youtube"]["title"] == g["title"]
+    json.dumps(s)
+    assert cw.review(s, "x.jpg", {}) is None
+
+
+def test_chuck_vocab_matches_engine(tmp_path):
+    pytest.importorskip("skia")
+    import json, subprocess, sys
     from studio import animate
-    spec = animate.validate(copy.deepcopy(animate.EXAMPLE))
-    spans = [(0.2 + i * 2, 1.9 + i * 2) for i in range(len(spec["lines"]))]
-    ep = animate.build_ep(spec, spans, spans[-1][1] + 1.5)
-    assert ep["scene"] == "street" and ep["numbers"][-1]["text"] == "0"
-    assert all(k["t"] <= ep["duration"] for a in ep["actors"] for k in a["track"])
-    bad = copy.deepcopy(animate.EXAMPLE)
-    bad["chuck"][0]["pose"] = "backflip"
-    with pytest.raises(ValueError):
-        animate.validate(bad)
-    bad = copy.deepcopy(animate.EXAMPLE)
-    bad["fx"][0]["t"] = "L9.end"
-    with pytest.raises(ValueError):
-        animate.validate(bad)
+    out = tmp_path / "v.json"
+    subprocess.run([sys.executable, str(animate.HERE / "engine.py"), "vocab", str(out)], check=True)
+    assert json.loads(out.read_text(encoding="utf-8")) == animate.V

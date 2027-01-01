@@ -79,23 +79,34 @@ def run(job_id: int, write_fn=None, image_fn=None) -> None:
 
 
 def _run_anim(job_id: int, job: dict, office: dict, prof: dict, folder) -> None:
-    """Chuck Goes First: animacija iz koda (bez AI slika)."""
-    from . import animate
-    db.set_job(job_id, status="working", step="script", error=None)
-    if job["script"]:
-        spec = json.loads(job["script"])
-    else:
-        spec = animate.write(prof, recent_topics(office["id"]), job["topic"])
+    """Chuck Goes First: scenarij (više prijedloga + kritičar) -> glas -> režija -> pregled sličica -> crtanje."""
+    from . import animate, chuck_writer
+    db.set_job(job_id, status="working", step="script", error=None, image_source="kod")
+    spec = json.loads(job["script"]) if job["script"] else None
+    if not spec or "direction" not in spec:   # nema scenarija ili je iz starog stila
+        spec = chuck_writer.write(prof, recent_topics(office["id"]), job["topic"])
         db.set_job(job_id, script=json.dumps(spec, ensure_ascii=False), title=spec["youtube"]["title"])
-    db.set_job(job_id, step="voice", image_source="kod")
-    items = [(l["say"], l["pause"]) for l in spec["lines"]]
-    spans = voice.synth(items, prof.get("voice", "am_fenrir"), float(prof.get("voice_speed", 1.05)), str(folder / "voice.wav"))
-    end = round(spans[-1][1] + 1.5, 3)
-    ep = animate.build_ep(spec, spans, end)
+    db.set_job(job_id, step="voice")
+    words, spans, dur = animate.record(spec["lines"], folder)
+    ep = animate.build_ep(spec, words, spans, dur)
+    if not spec.get("reviewed"):
+        db.set_job(job_id, step="images")
+        better = chuck_writer.review(spec, str(animate.sheet(ep, folder)), prof)
+        spec["reviewed"] = True
+        if better:
+            old = spec["direction"]
+            spec["direction"] = better
+            try:
+                new = animate.build_ep(spec, words, spans, dur)
+                animate.sheet(new, folder)    # dokaz da se ispravljena režija može nacrtati
+                ep = new
+            except Exception as e:  # noqa: BLE001
+                print("ispravka režije odbačena:", e, flush=True)
+                spec["direction"] = old
+        db.set_job(job_id, script=json.dumps(spec, ensure_ascii=False))
     db.set_job(job_id, step="render")
-    animate.mix_audio(ep, str(folder / "voice.wav"), str(folder / "mix.wav"))
     mp4, thumb = folder / "short.mp4", folder / "thumb.jpg"
-    animate.render(ep, str(folder / "mix.wav"), str(mp4), str(thumb))
+    animate.render(ep, folder, mp4, thumb)
     db.set_job(job_id, status="review", step=None, video=str(mp4), thumb=str(thumb))
     _notify_ready(job_id, office, spec)
 

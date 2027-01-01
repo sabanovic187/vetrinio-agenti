@@ -1,0 +1,83 @@
+"""Tri ručno napravljene epizode: uzor za AI (i za testove)."""
+def L(*rows): return [{"say": r[0], "gap": r[1] if len(r) > 1 else .22} for r in rows]
+def C(pos, *keys, **kw): return {"pos": pos, "keys": [dict(zip(("do", "mood", "at"), k)) for k in keys], **kw}
+def D(*keys, **kw): return {"keys": [dict(zip(("do", "at"), k)) for k in keys], **kw}
+
+
+GRAVITY = {"topic": "gravity switches off for five seconds", "title": "What If Gravity Switched Off for 5 Seconds?",
+ "lines": L(("What if gravity switched off for five seconds?", .15), ("Chuck goes first.", .3), ("At first, nothing happens. Stand still, and you barely move.",), ("But the coffee is leaving. So is the dog.", .3),
+  ("Now, whatever you do, don't jump.", .35), ("Chuck jumps.", .35), ("With no gravity, nothing slows you down. You just keep going up.",), ("About one floor every second.",), ("Five seconds in, he's four floors up.", .3),
+  ("And then, gravity comes back.", .4), ("From here, you hit the ground at about thirty-five miles an hour.", .3), ("Chuck would like to change his answer.", .4), ("Would you have jumped?",)),
+ "direction": {"shots": [
+  {"at": "0", "set": "street", "cam": "wide", "chuck": C("left", ("stand", "happy"), hold="cup"), "dog": D(("stand",))},
+  {"at": "1", "set": "street", "cam": "medium", "chuck": C("left", ("hips", "smug"), hold="")},
+  {"at": "2", "set": "street", "cam": "feet", "weightless": True, "chuck": C("left", ("stand", "confused"))},
+  {"at": "2.still", "set": "street", "cam": "wide", "weightless": True, "chuck": C("left", ("shrug", "happy")), "dog": D(("stand",))},
+  {"at": "3.coffee", "set": "street", "cam": "medium", "weightless": True, "chuck": C("left", ("stand", "confused"), ("point_up", "looking_up", "3.leaving")), "props": [{"f": "cup", "slot": "up", "do": "rise", "size": .9, "at": "3.coffee"}]},
+  {"at": "3.so", "set": "street", "cam": "dog", "weightless": True, "chuck": C("left", ("stand", "shocked")), "dog": D(("rise",))},
+  {"at": "4", "set": "street", "cam": "close", "weightless": True, "move": "crash", "chuck": C("left", ("stand", "deadpan"), ("stand", "smug", "4.don't"))},
+  {"at": "5", "set": "street", "cam": "wide", "weightless": True, "chuck": C("left", ("launch", "excited")), "shake": .4},
+  {"at": "6.nothing", "set": "street", "cam": "wide", "weightless": True, "chuck": C("left", ("rise", "excited")), "dog": D(("rise",))},
+  {"at": "7", "set": "street", "cam": "medium", "weightless": True, "chuck": C("left", ("rise", "worried"), **{"continue": True}), "dog": D(("rise",))},
+  {"at": "8", "set": "street", "cam": "wide", "weightless": True, "chuck": C("left", ("rise", "looking_down"), **{"continue": True}), "dog": D(("rise",))},
+  {"at": "9", "set": "street", "cam": "close", "move": "crash", "weather": "alarm", "weightless": True, "chuck": C("left", ("float", "shocked"))},
+  {"at": "10", "set": "lookdown", "cam": "wide", "move": "push"},
+  {"at": "11", "set": "clouds", "cam": "close", "move": "hold", "chuck": C("center", ("hold_head", "deadpan"), ("hold_head", "terrified", "11.answer"))},
+  {"at": "12", "set": "clouds", "cam": "wide", "weather": "speed_up", "chuck": C("left", ("fall", "terrified")), "dog": D(("fall",))}],
+  "numbers": [{"at": "0.five", "until": "1", "text": "5"}, {"at": "7.one", "until": "7.end", "text": "1 floor/s"}, {"at": "8.four", "until": "8.end", "text": "4 floors"}, {"at": "10.thirty-five", "until": "10.end", "text": "35 mph", "red": True}],
+  "music": [{"at": "0", "style": "bouncy"}, {"at": "2", "style": "floaty"}, {"at": "9", "style": "silence"}, {"at": "10", "style": "tense"}, {"at": "11", "style": "silence"}],
+  "fx": [{"at": "1", "name": "pop"}, {"at": "2.nothing", "name": "down"}, {"at": "3.coffee", "name": "sparkle"}, {"at": "3.dog", "name": "squeak"}, {"at": "5.jumps", "name": "boing"}, {"at": "7.one", "name": "tick"}, {"at": "9.back", "name": "alarm"}, {"at": "10.thirty-five", "name": "ding"}, {"at": "12", "name": "whistle"}]}}
+
+HOLE = {"topic": "jumping into a hole through the whole Earth", "title": "What If You Jumped Into a Hole Through the Earth?",
+ "lines": L(("What if you jumped into a hole through the entire Earth?", .15), ("Chuck goes first.", .3), ("Pump out the air, and ten seconds in, he's doing two hundred miles an hour.",), ("Only seven thousand, nine hundred miles to go.", .3),
+  ("The walls are getting warm. So is Chuck.",), ("The center is about as hot as the surface of the sun.",), ("Good news. He's going way too fast to stop there.", .3), ("Thirty-eight minutes later, he pops out the other side.", .2),
+  ("He made it!", .5), ("Nobody told Chuck to grab the edge.", .4), ("So gravity pulls him right back in.",), ("And back out. And back in. Forever.", .3), ("The dog grabbed the edge.", .4), ("Would you wave at Chuck?",)),
+ "direction": {"shots": [
+  {"at": "0", "set": "desert", "cam": "wide", "chuck": C("left", ("walk_in", "happy"), ("lean", "looking_down", "0.entire")), "dog": D(("look",)), "props": [{"f": "hole", "slot": "center", "size": 1.1, "behind": True}]},
+  {"at": "1", "set": "desert", "cam": "medium", "chuck": C("center", ("hips", "smug"), ("launch", "excited", "1.first")), "props": [{"f": "sign", "slot": "up_right", "size": .8, "behind": True}]},
+  {"at": "2", "set": "underground", "cam": "wide", "weather": "speed_up", "chuck": C("center", ("fall", "excited")), "dog": D(("fall",))},
+  {"at": "2.doing", "set": "underground", "cam": "close", "shake": .5, "weather": "speed_up", "chuck": C("center", ("fall", "shocked"))},
+  {"at": "3", "set": "space", "cam": "wide", "move": "pull", "props": [{"f": "earth", "slot": "backdrop", "size": 1.5, "do": "still"}, {"f": "arrow", "slot": "up", "size": 1.1, "do": "pop", "at": "3.seven"}]},
+  {"at": "4", "set": "underground", "cam": "medium", "weather": "heat", "chuck": C("center", ("fall", "worried"), ("fall", "hot", "4.so")), "dog": D(("fall",))},
+  {"at": "5", "set": "sun", "cam": "wide", "weather": "heat", "whip": True, "chuck": C("left", ("panic", "hot")), "dog": D(("panic",)), "props": [{"f": "thermo", "slot": "up_right", "size": 1.3, "do": "shake"}]},
+  {"at": "6", "set": "underground", "cam": "close", "weather": "heat", "chuck": C("center", ("fall", "hot"), ("fall", "excited", "6.way"))},
+  {"at": "7", "set": "earthview", "cam": "wide", "move": "push"},
+  {"at": "7.pops", "set": "arctic", "cam": "wide", "flash": True, "chuck": C("center", ("launch", "excited")), "dog": D(("launch",)), "props": [{"f": "hole", "slot": "center", "size": 1.1, "behind": True}]},
+  {"at": "8", "set": "arctic", "cam": "wide", "chuck": C("center", ("float", "excited")), "dog": D(("float",)), "props": [{"f": "hole", "slot": "center", "size": 1.1, "behind": True}, {"f": "crowd", "slot": "left", "size": .7, "do": "bounce", "behind": True}]},
+  {"at": "9", "set": "arctic", "cam": "close", "move": "crash", "chuck": C("center", ("float", "happy"), ("float", "looking_down", "9.grab"))},
+  {"at": "10", "set": "clouds", "cam": "wide", "weather": "speed_up", "chuck": C("center", ("fall", "terrified"))},
+  {"at": "11", "set": "desert", "cam": "wide", "chuck": C("center", ("launch", "terrified")), "props": [{"f": "hole", "slot": "center", "size": 1.1, "behind": True}]},
+  {"at": "11.in", "set": "underground", "cam": "wide", "weather": "speed_up", "whip": True, "chuck": C("center", ("fall", "deadpan"))},
+  {"at": "12", "set": "arctic", "cam": "dog", "dog": D(("look",)), "props": [{"f": "hole", "slot": "left", "size": .9, "behind": True}]},
+  {"at": "13", "set": "arctic", "cam": "wide", "chuck": C("left", ("launch", "deadpan")), "dog": D(("look",)), "props": [{"f": "hole", "slot": "left", "size": 1, "behind": True}]}],
+  "numbers": [{"at": "2.two", "until": "2.end", "text": "200 mph"}, {"at": "3.seven", "until": "3.end", "text": "7,900 mi"}, {"at": "5.hot", "until": "5.end", "text": "9,000°F", "red": True}, {"at": "7", "until": "7.later", "text": "38 min"}],
+  "music": [{"at": "0", "style": "sneaky"}, {"at": "2", "style": "epic"}, {"at": "5", "style": "tense"}, {"at": "7", "style": "bouncy"}, {"at": "9", "style": "silence"}, {"at": "10", "style": "epic"}, {"at": "12", "style": "silence"}],
+  "fx": [{"at": "1.first", "name": "boing"}, {"at": "2", "name": "whistle"}, {"at": "3.seven", "name": "ding"}, {"at": "4.so", "name": "down"}, {"at": "5.hot", "name": "alarm"}, {"at": "7.pops", "name": "pop"}, {"at": "8", "name": "sparkle"}, {"at": "9.edge", "name": "gulp"}, {"at": "10", "name": "whistle"}, {"at": "11", "name": "boing"}, {"at": "11.in", "name": "whoosh"}, {"at": "12.dog", "name": "squeak"}]}}
+
+JUMP = {"topic": "all eight billion people jump at once", "title": "What If Everyone on Earth Jumped at Once?",
+ "lines": L(("What if all eight billion people jumped at the same time?", .15), ("Chuck goes first.", .3), ("Pack everyone shoulder to shoulder, and humanity fits in one big city.",), ("Chuck is in the middle. He already regrets it.", .3),
+  ("Three. Two. One. Jump!", .5), ("And Earth moves, less than the width of a single atom.", .4), ("That's it. That's the whole disaster.", .4), ("The real problem starts now.",), ("Eight billion people want to go home. Through one airport.", .25),
+  ("That line is about a hundred years long.", .3), ("No phone signal. No snacks.", .3), ("And somebody needs the bathroom.", .5), ("It's Chuck.", .4), ("How long could you hold it?",)),
+ "direction": {"shots": [
+  {"at": "0", "set": "earthview", "cam": "wide", "move": "push"},
+  {"at": "0.people", "set": "stadium", "cam": "wide", "chuck": C("left", ("cheer", "excited")), "dog": D(("jump",))},
+  {"at": "1", "set": "stadium", "cam": "medium", "chuck": C("left", ("hips", "smug")), "props": [{"f": "sign", "slot": "up_right", "size": .9, "do": "drop"}]},
+  {"at": "2", "set": "city", "cam": "far", "move": "push", "props": [{"f": "crowd", "slot": "left", "size": 1.4, "do": "drop"}, {"f": "crowd", "slot": "right", "size": 1.4, "do": "drop", "at": "2.shoulder"}, {"f": "crowd", "slot": "center", "size": 1.4, "do": "drop", "at": "2.humanity"}]},
+  {"at": "3", "set": "city", "cam": "wide", "chuck": C("center", ("stand", "confused"), ("squash", "straining", "3.already")), "props": [{"f": "crowd", "slot": "left", "size": 1.3, "do": "shake", "behind": True}, {"f": "crowd", "slot": "right", "size": 1.3, "do": "shake", "behind": True}]},
+  {"at": "4", "set": "city", "cam": "close", "move": "crash", "chuck": C("center", ("stand", "deadpan"), ("stand", "excited", "4.one"))},
+  {"at": "4.jump", "set": "city", "cam": "wide", "shake": .8, "chuck": C("center", ("jump", "excited")), "dog": D(("jump",)), "props": [{"f": "crowd", "slot": "left", "size": 1.2, "do": "bounce", "behind": True}]},
+  {"at": "5", "set": "earthview", "cam": "wide", "move": "hold"},
+  {"at": "5.less", "set": "space", "cam": "prop", "props": [{"slot": "center", "size": 1.6, "do": "pop", "shapes": [{"s": "ellipse", "c": "sky", "v": [0, 0, 130, 46]}, {"s": "ellipse", "c": "navy", "v": [0, 0, 116, 34]}, {"s": "ellipse", "c": "sky", "v": [0, 0, 46, 130]}, {"s": "ellipse", "c": "navy", "v": [0, 0, 34, 116]}, {"s": "ellipse", "c": "orange", "v": [0, 0, 44, 44]}, {"s": "eyes", "c": "white", "v": [0, -6, 0.5]}, {"s": "ellipse", "c": "yellow", "v": [122, 0, 16, 16]}, {"s": "ellipse", "c": "yellow", "v": [0, -122, 16, 16]}]}]},
+  {"at": "6", "set": "city", "cam": "medium", "move": "hold", "chuck": C("left", ("shrug", "deadpan")), "dog": D(("look",))},
+  {"at": "7", "set": "city", "cam": "close", "move": "crash", "chuck": C("center", ("think", "confused"), ("hold_head", "shocked", "7.now"))},
+  {"at": "8", "set": "city", "cam": "wide", "whip": True, "chuck": C("center", ("panic", "terrified")), "props": [{"f": "crowd", "slot": "right", "size": 1.3, "do": "fly_right"}, {"f": "crowd", "slot": "left", "size": 1.3, "do": "fly_right", "at": "8.people"}]},
+  {"at": "8.through", "set": "clouds", "cam": "prop", "props": [{"f": "plane", "slot": "up", "size": 1.6, "do": "shake"}]},
+  {"at": "9", "set": "night", "cam": "wide", "chuck": C("center", ("sit", "sleepy")), "dog": D(("on_back",)), "props": [{"f": "clock", "slot": "up_right", "size": 1.2, "do": "hover"}, {"f": "crowd", "slot": "left", "size": 1, "behind": True}]},
+  {"at": "10", "set": "night", "cam": "medium", "chuck": C("left", ("stand", "worried"), ("shrug", "deadpan", "10.snacks")), "props": [{"f": "phone", "slot": "up_right", "size": 1.1, "do": "pop"}, {"f": "pizza", "slot": "right", "size": 1, "do": "shrink", "at": "10.snacks"}]},
+  {"at": "11", "set": "night", "cam": "dog", "chuck": C("left", ("stand", "deadpan")), "dog": D(("look",))},
+  {"at": "12", "set": "night", "cam": "close", "move": "crash", "chuck": C("center", ("shiver", "holding_breath"))},
+  {"at": "13", "set": "night", "cam": "wide", "chuck": C("center", ("dance", "straining")), "dog": D(("look",)), "props": [{"f": "crowd", "slot": "left", "size": 1, "behind": True}]}],
+  "numbers": [{"at": "0.eight", "until": "0.people", "text": "8 billion"}, {"at": "4.three", "until": "4.two", "text": "3"}, {"at": "4.two", "until": "4.one", "text": "2"}, {"at": "4.one", "until": "4.jump", "text": "1"}, {"at": "9.hundred", "until": "9.end", "text": "100 years", "red": True}],
+  "music": [{"at": "0", "style": "bouncy"}, {"at": "4", "style": "tense"}, {"at": "5", "style": "silence"}, {"at": "7", "style": "epic"}, {"at": "9", "style": "sneaky"}, {"at": "11", "style": "silence"}, {"at": "13", "style": "bouncy"}],
+  "fx": [{"at": "1", "name": "pop"}, {"at": "2", "name": "thud"}, {"at": "2.humanity", "name": "thud"}, {"at": "3.already", "name": "squeak"}, {"at": "4.jump", "name": "boing"}, {"at": "5", "name": "thud"}, {"at": "5.atom", "name": "ding"}, {"at": "7.now", "name": "alarm"}, {"at": "8.through", "name": "whoosh"}, {"at": "9.hundred", "name": "down"}, {"at": "10.snacks", "name": "pop"}, {"at": "12", "name": "gulp"}]}}
+ALL = [GRAVITY, HOLE, JUMP]

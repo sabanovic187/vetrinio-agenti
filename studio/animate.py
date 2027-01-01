@@ -1,298 +1,307 @@
-"""Chuck Goes First: 2D animacija iz koda (kao video s drugovog računara).
-AI napiše 'scenarij animacije' (JSON), engine.js ga iscrta u headless Chromeu, zvuk se pravi kodom."""
+"""Chuck Goes First: režija. AI daje scenarij (chuck_writer) i kadrove kao JSON, ovaj modul ih provjerava,
+snima glas, računa tačna vremena i pušta crtanje (studio/chuck/engine.py, skia) u više procesa.
+AI nikad ne piše kod koji se izvršava, samo bira iz spiska (studio/chuck/vocab.json)."""
 from __future__ import annotations
 
+import copy
 import json
+import os
 import re
 import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import numpy as np
-
-from . import openai_api
-
-HERE = Path(__file__).resolve().parent / "anim"
-GY = 1500
-SCENES = ("street", "space", "ocean", "park")
-POSES = ("idle", "talk", "grin", "shocked", "scared", "jump", "float", "flail", "freeze", "lookdown", "run", "wave", "proud", "dizzy")
-DOG_POSES = ("sit", "run", "float", "scared")
-FX = ("boing", "whoosh", "freeze", "gulp", "tick", "pop", "splash")
-
-GUIDE = """You direct one episode of the animated YouTube Short "Chuck Goes First" (vertical 1080x1920, 30-40 s).
-Chuck (spiky dark hair, orange hoodie, coffee cup) and his dachshund are drawn by a code engine. You write the script
-AND the animation directions as JSON. The engine only understands what is listed here.
-
-STYLE OF THE SCRIPT (very important):
-- Line 0 is the what-if question itself (it is also the on-screen title). No intro.
-- Then 5-9 SHORT lines (3-9 words each), simple words, like talking to a friend. Second person or "Chuck ...".
-- Build tension with a countdown or steps, one surprising real science fact with a number, and a punchline.
-- The last line is the punchline: the moment right BEFORE the disaster (cut before impact). No injuries shown.
-- Science must be true. Put facts + sources in "sources".
-- Never stage directions in lines (no "cut", "scene", "Stage 1:").
-
-TIME EXPRESSIONS (times depend on the voice, so never use seconds): "L3.start", "L3.end", "L3.mid",
-optionally +/- seconds: "L3.end+0.2", "L0.mid-0.1". "END" = end of video (about 1.5 s after the last line).
-
-SCENES (pick one): "street" (Chuck on a sidewalk, tall apartment building on the right, 6 floors, each floor 520 px
-high, neighbors in windows), "space" (starfield, big planet surface at the bottom; scene_options.planet: earth|moon|
-mars|jupiter|sun; optional scene_options.far: a second planet in the sky), "ocean" (water surface at h=0, boat on the right
-at x=700, h<0 is underwater with bubbles), "park" (grass, tree on the right, bench on the left).
-Keep Chuck and the dog both visible and apart (at least 250 px between them). Only use a scene where the situation
-is physically possible (gas giants like Jupiter have no surface: use a flying/falling story instead).
-Aim for 20-35 seconds: 6-10 lines in total.
-Coordinates: x from 120 (left) to 960 (right). h = height in pixels above the ground/water surface (0 = standing,
-520 = one floor up in street, negative = underwater in ocean). The camera follows Chuck automatically.
-
-CHUCK POSES: idle, talk, grin, shocked, scared, jump, float (bobbing), flail (waving arms in the air), freeze (stuck,
-looking down), lookdown, run, wave, proud, dizzy.   DOG POSES: sit, run, float, scared.
-Each keyframe: {"t": "<time>", "x": number, "h": number, "pose": "...", "rot": degrees (optional), "flip": true/false
-(optional, faces left)}. Movement between keyframes is smooth. Add a keyframe whenever the pose or position changes.
-
-EXTRAS:
-- "gravity": {"off": "<time>", "on": "<time>"} coffee floats out of the cup while gravity is off (street/park only).
-- "countdown": {"from": 5, "start": "<time>", "end": "<time>"} big numbers counting down to 0 (0 is red).
-- "numbers": [{"t0": "<time>", "t1": "<time>", "text": "9.8 m/s²"}] big on-screen number for a fact (max 10 chars).
-- "fx": [{"t": "<time>", "type": "boing|whoosh|freeze|gulp|tick|pop|splash"}] sound effects (3-6 per episode).
-- "shake": [{"t0": "<time>", "t1": "<time>"}] camera shake.   "flash": [{"t0": "<time>", "t1": "<time>"}] white flash.
-- "music_stop": "<time>" music stops suddenly (comic moment).
-- "cup": false if Chuck should not hold his coffee.
-
-Return JSON:
-{"topic": "...", "title_card": "<line 0 text>",
- "lines": [{"caption": "text shown (digits ok)", "say": "text for the voice (numbers as words, '...' = pause)", "pause": 0.3}],
- "scene": "...", "scene_options": {...},
- "chuck": [keyframes], "dog": [keyframes],
- "gravity": {...} (optional), "countdown": {...} (optional), "numbers": [...], "fx": [...], "shake": [...], "flash": [...],
- "music_stop": "..." (optional), "cup": true,
- "youtube": {"title": "the question, max 70 chars", "description": "2 short sentences", "tags": ["..."]},
- "sources": ["fact - source"]}
-lines[0].caption must equal title_card."""
-
-EXAMPLE = {
-    "topic": "gravity off for 5 seconds", "title_card": "What if gravity switched off for five seconds?",
-    "lines": [
-        {"caption": "What if gravity switched off for five seconds?", "say": "What if gravity switched off... for five seconds?", "pause": 0.35},
-        {"caption": "Whatever you do, don't jump!", "say": "Whatever you do... don't jump!", "pause": 0.25},
-        {"caption": "Chuck jumps.", "say": "Chuck jumps.", "pause": 0.45},
-        {"caption": "Five seconds later, he's four floors up.", "say": "Five seconds later... he's four floors up.", "pause": 0.35},
-        {"caption": "And gravity comes back.", "say": "And gravity... comes back.", "pause": 0.0}],
-    "scene": "street", "scene_options": {},
-    "chuck": [{"t": "L0.start", "x": 330, "h": 0, "pose": "idle"}, {"t": "L0.end", "x": 330, "h": 0, "pose": "shocked"},
-              {"t": "L1.end", "x": 330, "h": 0, "pose": "grin"}, {"t": "L2.start+0.1", "x": 330, "h": -10, "pose": "jump"},
-              {"t": "L2.start+0.6", "x": 350, "h": 260, "pose": "flail"}, {"t": "L4.mid", "x": 380, "h": 1980, "pose": "flail"},
-              {"t": "L4.mid+0.25", "x": 380, "h": 2000, "pose": "freeze"}, {"t": "END", "x": 380, "h": 2000, "pose": "freeze"}],
-    "dog": [{"t": "L0.start", "x": 760, "h": -30, "pose": "sit", "flip": True}, {"t": "L0.mid", "x": 760, "h": -30, "pose": "sit", "flip": True},
-            {"t": "L1.end", "x": 640, "h": 240, "pose": "float", "rot": -25, "flip": True},
-            {"t": "L4.mid", "x": 220, "h": 2520, "pose": "float", "rot": -35, "flip": True},
-            {"t": "END", "x": 220, "h": 2520, "pose": "scared", "rot": -35, "flip": True}],
-    "gravity": {"off": "L0.mid", "on": "L4.mid"}, "countdown": {"from": 5, "start": "L0.mid", "end": "L4.mid"},
-    "numbers": [], "fx": [{"t": "L2.start", "type": "whoosh"}, {"t": "L2.start+0.1", "type": "boing"},
-                          {"t": "L4.mid", "type": "freeze"}, {"t": "L4.mid+0.5", "type": "gulp"}],
-    "shake": [], "flash": [], "music_stop": "L4.mid", "cup": True,
-    "youtube": {"title": "What if gravity switched off for 5 seconds?", "description": "Chuck jumps. Bad idea.", "tags": ["whatif", "physics"]},
-    "sources": ["Objects keep their upward velocity without gravity (Newton's first law)."],
-}
+HERE = Path(__file__).resolve().parent / "chuck"
+V = json.loads((HERE / "vocab.json").read_text(encoding="utf-8"))
+VOICE, SPEED, FPS = "am_puck", 1.18, 30
+LEAD, TAIL, MAX_LEN = 0.08, 1.5, 35.9
+FX = ("boing", "whoosh", "pop", "ding", "tick", "thud", "splash", "zap", "whistle", "rumble", "sparkle", "squeak", "gulp",
+      "clink", "alarm", "wind", "freeze", "down")
+MUSIC = ("bouncy", "sneaky", "floaty", "tense", "epic", "sad", "silence")
+WEAR = ("", "helmet", "scuba", "sunglasses", "scarf")
+POS = ("left", "center", "right")
+EMPTY_SETS = ("lookdown", "earthview")
+SHAPE_N = {"ellipse": (4, 4), "rect": (4, 5), "poly": (6, 24), "line": (4, 5), "eyes": (3, 3)}
 
 
-def _ask(profile: dict, recent: list[str], topic: str | None, error: str | None = None) -> dict:
-    avoid = "\n".join(f"- {t}" for t in recent[-40:]) or "- (none)"
-    rules = "\n".join(f"- {r}" for r in profile.get("story_rules", []))
-    ask = f"Episode topic: {topic}" if topic else ("Pick a fresh what-if question. Ideas: " + "; ".join(profile.get("topics_seed", [])))
-    user = (f"CHANNEL RULES:\n{rules}\n\nALREADY USED (do not repeat):\n{avoid}\n\n{ask}\n\n"
-            f"EXAMPLE EPISODE (format reference, do not copy the topic):\n{json.dumps(EXAMPLE)}")
-    if error:
-        user += f"\n\nYOUR PREVIOUS ANSWER WAS REJECTED: {error}\nFix it and return the full JSON again."
-    return openai_api.chat_json(GUIDE, user, model=profile.get("writer_model"))
+def _norm(w: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", w.lower())
 
 
-_TIME = re.compile(r"^(?:L(\d+)\.(start|end|mid)|END)\s*([+-]\s*\d+(?:\.\d+)?)?$")
+def check_ref(ref, lines, where: str) -> str:
+    """'3' = početak 3. rečenice (od 0), '3.end' = kraj, '3.leaving' = trenutak kad se izgovara ta riječ."""
+    ref = str(ref).strip()
+    m = re.fullmatch(r"L?(\d+)(?:\.(.+))?", ref)
+    if not m or int(m[1]) >= len(lines):
+        raise ValueError(f"{where}: bad time '{ref}', use line index 0..{len(lines) - 1}, 'N.end' or 'N.word'")
+    n, w = int(m[1]), m[2]
+    if w and w != "end" and _norm(w) not in [_norm(x) for x in lines[n]["say"].split()]:
+        raise ValueError(f"{where}: word '{w}' is not in line {n}: \"{lines[n]['say']}\"")
+    return f"{n}.{w}" if w else str(n)
 
 
-def check_time(expr, n_lines: int) -> None:
-    m = _TIME.match(str(expr).strip())
-    if not m:
-        raise ValueError(f"Neispravan izraz vremena: {expr!r} (koristi npr. 'L2.end+0.2' ili 'END')")
-    if m.group(1) is not None and int(m.group(1)) >= n_lines:
-        raise ValueError(f"Vrijeme {expr!r} pokazuje na nepostojeću rečenicu (ima ih {n_lines})")
+def order(ref: str, lines) -> float:
+    n, _, w = ref.partition(".")
+    ws = [_norm(x) for x in lines[int(n)]["say"].split()]
+    return int(n) + (0 if not w else .99 if w == "end" else ws.index(_norm(w)) / (len(ws) + 1))
 
 
-def validate(spec: dict) -> dict:
-    lines = [l for l in spec.get("lines", []) if str(l.get("caption", "")).strip()]
-    if len(lines) < 4:
-        raise ValueError("Premalo rečenica (treba 5-10)")
-    spec["lines"] = lines[:11]
-    n = len(spec["lines"])
-    spec["title_card"] = spec["lines"][0]["caption"]
-    if spec.get("scene") not in SCENES:
-        raise ValueError(f"scene mora biti jedno od {SCENES}")
-    for who, poses in (("chuck", POSES), ("dog", DOG_POSES)):
-        keys = spec.get(who) or []
-        if len(keys) < 2:
-            raise ValueError(f"{who} treba bar 2 keyframea")
-        for k in keys:
-            check_time(k.get("t"), n)
-            if k.get("pose") not in poses:
-                raise ValueError(f"{who}: nepoznata poza {k.get('pose')!r}, dozvoljeno {poses}")
-            k["x"] = float(min(max(float(k.get("x", 540)), 80), 1000))
-            k["h"] = float(min(max(float(k.get("h", 0)), -3000), 6000))
-            if spec["scene"] != "ocean":  # kroz tlo se ne može (osim malog čučnja pred skok)
-                k["h"] = max(k["h"], -30 if who == "dog" else -15)
-    for key in ("gravity", "countdown"):
-        if spec.get(key):
-            for f in ("off", "on") if key == "gravity" else ("start", "end"):
-                check_time(spec[key].get(f), n)
-    for lst, fields in (("numbers", ("t0", "t1")), ("shake", ("t0", "t1")), ("flash", ("t0", "t1")), ("fx", ("t",))):
-        spec[lst] = [x for x in (spec.get(lst) or []) if isinstance(x, dict)]
-        for x in spec[lst]:
-            for f in fields:
-                check_time(x.get(f), n)
-    spec["fx"] = [f for f in spec["fx"] if f.get("type") in FX][:8]
-    if spec.get("music_stop"):
-        check_time(spec["music_stop"], n)
-    for l in spec["lines"]:
-        l["say"] = str(l.get("say") or l["caption"])
-        l["pause"] = min(max(float(l.get("pause", 0.3)), 0.0), 1.0)
-    spec["lines"][-1]["pause"] = 0.0
-    yt = spec.get("youtube") or {}
-    spec["youtube"] = {"title": str(yt.get("title") or spec["title_card"])[:100],
-                       "description": str(yt.get("description", "")), "tags": [str(t) for t in yt.get("tags", [])][:15]}
-    spec["sources"] = [str(s) for s in spec.get("sources", [])]
-    return spec
+def _pick(val, allowed, where, default=None):
+    if val in (None, "") and default is not None:
+        return default
+    if val not in allowed:
+        raise ValueError(f"{where}: '{val}' does not exist. Choose one of: {', '.join(str(a) for a in allowed)}")
+    return val
 
 
-def write(profile: dict, recent: list[str], topic: str | None) -> dict:
-    err = None
-    for _ in range(3):
-        raw = _ask(profile, recent, topic, err)
-        try:
-            return validate(raw)
-        except (ValueError, TypeError, KeyError) as e:
-            err = str(e)
-    raise ValueError(f"AI nije napisao ispravnu animaciju: {err}")
-
-
-# ---------------- iz scenarija u kadrove engine-a ----------------
-
-def resolve(expr, spans: list[tuple[float, float]], end: float) -> float:
-    m = _TIME.match(str(expr).strip())
-    if m.group(1) is None:
-        base = end
-    else:
-        a, b = spans[int(m.group(1))]
-        base = {"start": a, "end": b, "mid": (a + b) / 2}[m.group(2)]
-    off = float(m.group(3).replace(" ", "")) if m.group(3) else 0.0
-    return round(min(max(base + off, 0.0), end), 3)
-
-
-def captions(lines: list[dict], spans) -> list[dict]:
+def _shapes(raw, where):
+    if not isinstance(raw, list) or not 1 <= len(raw) <= 24:
+        raise ValueError(f"{where}: shapes must be a list of 1-24 items")
     out = []
-    for l, (a, b) in zip(lines, spans):
-        groups, cur = [], []
-        for w in l["caption"].split():
-            cur.append(w)
-            if len(" ".join(cur)) >= 12 or w[-1] in ",.?!:;":
-                groups.append(" ".join(cur))
-                cur = []
-        if cur:
-            groups.append(" ".join(cur))
-        tot = sum(len(g) + 2 for g in groups) or 1
-        x = a
-        for g in groups:
-            d = (b - a) * (len(g) + 2) / tot
-            out.append({"t0": round(x, 3), "t1": round(x + d, 3), "text": g.replace("&", "&amp;").replace("<", "")})
-            x += d
+    for s in raw:
+        k = _pick(s.get("s"), SHAPE_N, where + ".s")
+        v = [float(x) for x in s.get("v", [])]
+        lo, hi = SHAPE_N[k]
+        if not lo <= len(v) <= hi or (k == "poly" and len(v) % 2) or any(abs(x) > 260 for x in v):
+            raise ValueError(f"{where}: {k} needs {lo}-{hi} numbers between -200 and 200")
+        out.append({"s": k, "c": _pick(s.get("c"), V["colors"], where + ".c", "dark"), "v": v})
     return out
 
 
-def build_ep(spec: dict, spans, end: float) -> dict:
-    R = lambda e: resolve(e, spans, end)  # noqa: E731
-
-    def keys(lst, dog=False):
-        out = sorted(({"t": R(k["t"]), "x": k["x"], "y": GY - k["h"] + (30 if dog else 20), "pose": k["pose"],
-                       "rot": float(k.get("rot", 0)), "flip": bool(k.get("flip", False))} for k in lst), key=lambda k: k["t"])
-        if out[0]["t"] > 0:
-            out.insert(0, dict(out[0], t=0.0))
-        return out
-
-    ep = {"duration": end, "scene": spec["scene"], "scene_options": spec.get("scene_options") or {},
-          "captionY": 1600, "cup": spec.get("cup", True) is not False,
-          "actors": [{"id": "dog", "type": "dog", "track": keys(spec["dog"], True)},
-                     {"id": "chuck", "type": "chuck", "track": keys(spec["chuck"])}],
-          "captions": captions(spec["lines"], spans)}
-    if spec["scene"] == "street":
-        ep["building"] = {"x": 560, "floors": 6, "sign": True, "windows": [
-            {"who": "granny"}, {"who": "cat", "float": True}, {"who": "chef"}, {"who": "kid"}, {"who": "granny"}, {"who": "cat"}]}
-        ep["props"] = [{"type": "car", "x": -120, "y": GY - 10}]
-    else:
-        ep["sign"] = {"x": 840, "y": GY - 130}
-    if spec.get("gravity"):
-        ep["gravity"] = {"off": R(spec["gravity"]["off"]), "on": R(spec["gravity"]["on"])}
-    nums = []
-    if spec.get("countdown"):
-        cd = spec["countdown"]
-        start, stop, frm = R(cd["start"]), R(cd["end"]), int(cd.get("from", 5))
-        frm = min(max(frm, 1), 10)
-        step = max(0.2, (stop - start) / frm)
-        nums += [{"t0": start + i * step, "t1": start + (i + 1) * step, "text": str(frm - i)} for i in range(frm)]
-        nums.append({"t0": stop, "t1": end, "text": "0", "color": "red"})
-    nums += [{"t0": R(n["t0"]), "t1": R(n["t1"]), "text": str(n.get("text", ""))[:10]} for n in spec.get("numbers", [])]
-    ep["numbers"] = nums
-    ep["shake"] = [{"t0": R(s["t0"]), "t1": R(s["t1"])} for s in spec.get("shake", [])]
-    ep["flash"] = [{"t0": R(s["t0"]), "t1": R(s["t1"])} for s in spec.get("flash", [])]
-    ep["sfx"] = [{"type": f["type"], "t": R(f["t"])} for f in spec.get("fx", [])]
-    ep["sfx"] += [{"type": "tick", "t": n["t0"], "high": n.get("color") == "red"} for n in nums if spec.get("countdown")]
-    if spec.get("music_stop"):
-        ep["musicStop"] = R(spec["music_stop"])
-    return ep
-
-
-# ---------------- zvuk (muzika i efekti kodom) ----------------
-
-def mix_audio(ep: dict, voice_wav: str, out_wav: str) -> None:
-    subprocess.run(["python", str(HERE / "sfx.py"), "-"], input=json.dumps({"ep": ep, "voice": voice_wav, "out": out_wav}),
-                   text=True, check=True, capture_output=True)
-
-
-# ---------------- render ----------------
-
-def render(ep: dict, audio_wav: str, out_mp4: str, thumb: str, chrome: str | None = None) -> None:
-    from playwright.sync_api import sync_playwright
-    fps = 30
-    page = HERE.parent / "anim" / "_page.html"
-    html = f"""<!doctype html><html><head><style>
-@font-face {{ font-family: MontBlack; src: url('file://{HERE}/MontBlack.ttf'); }}
-@font-face {{ font-family: MontEB; src: url('file://{HERE}/MontEB.ttf'); }}
-@font-face {{ font-family: Archivo; src: url('file://{HERE}/ArchivoBlack.ttf'); }}
-html,body {{ margin:0; background:#000; }} svg {{ display:block; }}
-</style></head><body><svg id="stage" width="1080" height="1920" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg"></svg>
-<script>window.EP = {json.dumps(ep)};</script><script src="file://{HERE}/engine.js"></script></body></html>"""
-    tmp = Path(out_mp4).with_suffix(".html")
-    tmp.write_text(html)
-    n = int(ep["duration"] * fps)
-    ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", str(fps), "-c:v", "mjpeg",
-                           "-i", "-", "-i", audio_wav, "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
-                           "-pix_fmt", "yuv420p", "-af", "loudnorm=I=-14:TP=-1.5", "-c:a", "aac", "-b:a", "160k",
-                           "-shortest", "-movflags", "+faststart", out_mp4], stdin=subprocess.PIPE)
-    with sync_playwright() as p:
-        kw = {"executable_path": chrome} if chrome else {}
-        b = p.chromium.launch(args=["--allow-file-access-from-files", "--no-sandbox"], **kw)
-        pg = b.new_page(viewport={"width": 1080, "height": 1920})
-        pg.goto(f"file://{tmp}")
-        pg.evaluate("document.fonts.ready")
+def validate_shots(raw: dict, lines: list[dict]) -> dict:
+    """Provjeri režiju; ValueError s jasnom porukom vraća se AI-ju na ispravku."""
+    shots, errs = [], []
+    for i, s in enumerate(raw.get("shots") or []):
+        w = f"shot {i}"
         try:
-            for f in range(n):
-                pg.evaluate(f"window.seek({f / fps})")
-                shot = pg.screenshot(type="jpeg", quality=90)
-                ff.stdin.write(shot)
-                if f == int(fps * 1.0):
-                    Path(thumb).write_bytes(shot)
-            errs = pg.evaluate("window.__errors || []")
-        finally:
-            b.close()
-            ff.stdin.close()
-            ff.wait()
-    tmp.unlink(missing_ok=True)
+            st = _pick(s.get("set"), V["sets"], w + ".set")
+            ground = V["sets"][st]["ground"]
+            o = {"at": "0" if i == 0 else check_ref(s.get("at"), lines, w + ".at"), "set": st,
+                 "cam": _pick(s.get("cam"), V["cams"], w + ".cam", "wide"),
+                 "move": _pick(s.get("move"), ("push", "pull", "hold", "crash"), w + ".move", "push"),
+                 "weather": _pick(s.get("weather"), V["weather"], w + ".weather", "none"),
+                 "weightless": bool(s.get("weightless")), "whip": bool(s.get("whip")), "flash": bool(s.get("flash")),
+                 "shake": max(0., min(1.5, float(s.get("shake") or 0))), "chuck": None, "dog": None, "props": []}
+            ch, dg = s.get("chuck"), s.get("dog")
+            if st in EMPTY_SETS:
+                ch = dg = None
+            if ch:
+                keys = []
+                for k in (ch.get("keys") or [])[:5]:
+                    do = _pick(k.get("do"), V["actions"], w + ".chuck.do", "stand")
+                    if do in ("fall", "sink") and ground and not (do == "sink" and st == "ocean"):
+                        raise ValueError(f"{w}: '{do}' needs a set without ground (clouds, gasgiant, underground, underwater, space) or use 'drop_in' to land")
+                    if do in ("drop_in", "squash", "sit", "push") and not ground:
+                        raise ValueError(f"{w}: '{do}' needs a set with ground, '{st}' has none")
+                    keys.append({"at": check_ref(k.get("at", o["at"]), lines, w + ".chuck.at"), "do": do,
+                                 "mood": _pick(k.get("mood"), V["moods"], w + ".chuck.mood", "happy")})
+                if not keys:
+                    raise ValueError(f"{w}: chuck needs at least one key")
+                keys[0]["at"] = o["at"]
+                o["chuck"] = {"pos": _pick(ch.get("pos"), POS, w + ".chuck.pos", "center"), "keys": keys,
+                              "wear": _pick(ch.get("wear") or "", WEAR, w + ".chuck.wear"),
+                              "hold": _pick(ch.get("hold") or "", ["", *V["props"]], w + ".chuck.hold"),
+                              "cont": bool(ch.get("continue") or ch.get("cont"))}
+            if dg:
+                keys = [{"at": check_ref(k.get("at", o["at"]), lines, w + ".dog.at"),
+                         "do": _pick(k.get("do"), V["dog"], w + ".dog.do", "follow")} for k in (dg.get("keys") or [{"do": "follow"}])[:5]]
+                keys[0]["at"] = o["at"]
+                pos = o["chuck"]["pos"] if o["chuck"] else "none"
+                o["dog"] = {"x": {"left": 800, "center": 865, "right": 260, "none": 540}[pos], "keys": keys, "helmet": bool(dg.get("helmet"))}
+            taken = {o["chuck"]["pos"]: "chuck"} if o["chuck"] else {}
+            if dg:
+                taken["left" if o["dog"]["x"] < 400 else "center" if o["dog"]["x"] < 700 else "right"] = "the dog"
+            for j, q in enumerate((s.get("props") or [])[:4]):
+                pw = f"{w}.props[{j}]"
+                p = {"slot": _pick(q.get("slot"), V["slots"], pw + ".slot", "right"), "size": max(.4, min(2.6, float(q.get("size") or 1))),
+                     "do": _pick(q.get("do"), V["moves"], pw + ".do", "still"), "at": check_ref(q.get("at", o["at"]), lines, pw + ".at"),
+                     "behind": bool(q.get("behind"))}
+                if q.get("shapes"):
+                    p["f"], p["shapes"] = "custom", _shapes(q["shapes"], pw + ".shapes")
+                else:
+                    p["f"] = _pick(q.get("f"), V["props"], pw + ".f")
+                if p["slot"] in taken and not p["behind"] and p["do"] not in ("fall", "drop", "fly_left", "fly_right", "orbit", "rise"):
+                    raise ValueError(f"{pw}: slot '{p['slot']}' is already used by {taken[p['slot']]}. Use another slot, up_left/up/up_right, backdrop, or behind:true")
+                if p["slot"] in POS:
+                    taken[p["slot"]] = p["f"]
+                o["props"].append(p)
+            need = {"close": "chuck", "medium": "chuck", "feet": "chuck", "dog": "dog", "prop": "props"}.get(o["cam"])
+            if need and not o[need]:
+                raise ValueError(f"{w}: cam '{o['cam']}' needs {need} in the shot")
+            if not (o["chuck"] or o["dog"] or o["props"]) and st not in EMPTY_SETS:
+                raise ValueError(f"{w}: empty shot, nothing happens")
+            shots.append(o)
+        except (ValueError, TypeError, AttributeError, KeyError) as e:
+            errs.append(str(e))
     if errs:
-        raise RuntimeError(f"Greška u animaciji: {errs[:2]}")
-    if ff.returncode != 0:
-        raise RuntimeError("ffmpeg nije uspio (animacija)")
+        raise ValueError("; ".join(errs[:8]))
+    if not 8 <= len(shots) <= 18:
+        raise ValueError(f"need 9-16 shots, got {len(shots)}")
+    pos = [order(s["at"], lines) for s in shots]
+    if any(b <= a for a, b in zip(pos, pos[1:])):
+        raise ValueError("shots must be in time order and each must start later than the previous one")
+    for a, b in zip(pos, pos[1:] + [len(lines)]):
+        if b - a > 2.6:
+            raise ValueError(f"the shot starting at line {a:.1f} lasts more than two lines, cut it into more shots")
+    for i, (a, b) in enumerate(zip(shots, shots[1:])):
+        if (a["set"], a["cam"]) == (b["set"], b["cam"]) and json.dumps([a["chuck"] and a["chuck"]["keys"][-1]["do"], a["props"]]) == json.dumps([b["chuck"] and b["chuck"]["keys"][0]["do"], b["props"]]):
+            raise ValueError(f"shots {i} and {i + 1} look the same, change camera, place or action")
+    if len({s["cam"] for s in shots}) < 3:
+        raise ValueError("use at least 3 different cameras")
+    nums = []
+    for n in (raw.get("numbers") or [])[:8]:
+        t = str(n.get("text", "")).strip()
+        if not re.search(r"\d", t) or len(t) > 10:
+            raise ValueError(f"number '{t}' must contain a digit and have at most 10 characters")
+        a = check_ref(n.get("at"), lines, "number.at")
+        nums.append({"at": a, "until": check_ref(n.get("until") or a.split(".")[0] + ".end", lines, "number.until"), "text": t, "red": bool(n.get("red"))})
+    music = [{"at": check_ref(m.get("at", 0), lines, "music.at"), "style": _pick(m.get("style"), MUSIC, "music.style")} for m in (raw.get("music") or [])[:6]]
+    if not music:
+        music = [{"at": "0", "style": "bouncy"}]
+    music[0]["at"] = "0"
+    fx = [{"at": check_ref(f.get("at"), lines, "fx.at"), "name": _pick(f.get("name"), FX, "fx.name")} for f in (raw.get("fx") or [])[:28]]
+    if not any(s["set"] in ("street", "room") or any(p["f"] == "sign" for p in s["props"]) for s in shots):
+        for s in shots:   # ime kanala uvijek negdje u sceni
+            used = {p["slot"] for p in s["props"]} | ({s["chuck"]["pos"]} if s["chuck"] else set())
+            free = [x for x in ("up_right", "up_left") if x not in used]
+            if free and s["cam"] == "wide" and s["set"] not in EMPTY_SETS:
+                s["props"].append({"f": "sign", "slot": free[0], "size": .8, "do": "hover", "at": s["at"], "behind": True})
+                break
+    return {"shots": shots, "numbers": nums, "music": music, "fx": fx}
+
+
+def record(lines: list[dict], folder: Path, speed: float = SPEED) -> tuple[list, list, float]:
+    """Glas am_puck + tačno vrijeme riječi. Vraća (riječi, rečenice, dužina). Nikad duže od 36 s."""
+    import numpy as np
+    import soundfile as sf
+    from . import config, voice
+    k = voice._kokoro()
+    for attempt in range(3):
+        parts, meta = [], []
+        for i, l in enumerate(lines):
+            a, sr = k.create(l["say"], voice=VOICE, speed=speed, lang="en-us")
+            a = np.asarray(a, dtype=np.float32).squeeze()
+            nz = np.where(np.abs(a) > .01)[0]
+            if len(nz):
+                a = a[max(0, nz[0] - 240): nz[-1] + 1400]
+            sf.write(folder / f"l{i:02d}.wav", a, sr)
+            parts.append(a)
+            meta.append([l["say"], str(folder / f"l{i:02d}.wav")])
+        talk, gaps = sum(len(p) for p in parts) / sr, sum(l["gap"] for l in lines[:-1])
+        g = 1.0 if LEAD + talk + gaps + TAIL <= MAX_LEN else max(.55, (MAX_LEN - LEAD - TAIL - talk) / max(.1, gaps))
+        total = LEAD + talk + gaps * g + TAIL
+        if total <= MAX_LEN:
+            break
+        speed *= 1.05
+    if total > MAX_LEN + 1:
+        raise RuntimeError(f"Tekst je predug ({total:.0f} s)")
+    (folder / "w_in.json").write_text(json.dumps({"lines": meta}), encoding="utf-8")
+    _sub([HERE / "words.py", folder / "w_in.json", folder / "w_out.json", config.MODELS / "whisper"], 600)
+    per = json.loads((folder / "w_out.json").read_text())
+    t, words, spans, wav = LEAD, [], [], [np.zeros(int(LEAD * sr), dtype=np.float32)]
+    for i, (a, ws) in enumerate(zip(parts, per)):
+        words += [[w, round(t + s, 3), round(t + e, 3), i] for w, s, e in ws]
+        spans.append([round(t, 3), round(t + len(a) / sr, 3)])
+        gap = TAIL if i == len(parts) - 1 else lines[i]["gap"] * g
+        wav += [a, np.zeros(int(gap * sr), dtype=np.float32)]
+        t += len(a) / sr + gap
+    full = np.concatenate(wav)
+    sf.write(folder / "voice.wav", full, sr)
+    for f in folder.glob("l[0-9][0-9].wav"):
+        f.unlink()
+    return words, spans, round(len(full) / sr, 3)
+
+
+def build_ep(spec: dict, words: list, spans: list, dur: float) -> dict:
+    """Vremenske oznake ('3.leaving') -> sekunde."""
+    def T(ref):
+        n, _, w = str(ref).partition(".")
+        n = int(n)
+        if not w:
+            return 0. if n == 0 else max(0., spans[n][0] - .06)
+        if w == "end":
+            return spans[n][1]
+        return next((x[1] for x in words if x[3] == n and _norm(x[0]) == _norm(w)), spans[n][0])
+    d = copy.deepcopy(spec["direction"])
+    shots = d["shots"]
+    for s in shots:
+        s["t0"] = T(s["at"])
+    shots[0]["t0"] = 0.
+    for a, b in zip(shots, shots[1:]):
+        b["t0"] = max(b["t0"], a["t0"] + .55)
+    shots = [s for s in shots if s["t0"] < dur - .4]
+    prev = None
+    for s, n in zip(shots, shots[1:] + [None]):
+        s["t1"] = n["t0"] if n else dur
+        for who in ("chuck", "dog"):
+            if s[who]:
+                for k in s[who]["keys"]:
+                    k["t"] = max(s["t0"], min(T(k["at"]), s["t1"] - .1))
+                s[who]["keys"][0]["t"] = s["t0"]
+                s[who]["keys"].sort(key=lambda k: k["t"])
+        c, p = s["chuck"], prev and prev["chuck"]
+        if c and p and c["cont"] and p["keys"][-1]["do"] == c["keys"][0]["do"]:
+            c["keys"][0]["t"] = p["keys"][-1]["t"]   # isti pokret teče preko reza
+            g, h = s["dog"], prev["dog"]
+            if g and h and g["keys"][0]["do"] == h["keys"][-1]["do"]:
+                g["keys"][0]["t"] = h["keys"][-1]["t"]
+        for q in s["props"]:
+            q["t"] = max(s["t0"], min(T(q["at"]), s["t1"] - .1))
+        prev = s
+    nums = []
+    for n in d["numbers"]:
+        a = T(n["at"])
+        nums.append({"t0": a, "t1": min(dur, max(a + .4, T(n["until"]) + (.25 if str(n["until"]).endswith("end") else 0))), "text": n["text"], "red": n["red"]})
+    nums.sort(key=lambda n: n["t0"])
+    for a, b in zip(nums, nums[1:]):
+        a["t1"] = min(a["t1"], b["t0"])
+    mus = sorted(({"t0": T(m["at"]), "style": m["style"]} for m in d["music"]), key=lambda m: m["t0"])
+    for a, b in zip(mus, mus[1:] + [None]):
+        a["t1"] = b["t0"] if b else dur - .3
+    fx, last = [], -9.
+    for f in sorted(({"t": T(f["at"]), "name": f["name"]} for f in d["fx"]), key=lambda f: f["t"]):
+        if f["t"] - last >= .8:    # malo efekata, nikad zid zvuka
+            fx.append(f)
+            last = f["t"]
+    return {"shots": shots, "numbers": nums, "music": [m for m in mus if m["t1"] > m["t0"]], "fx": fx, "words": words, "dur": dur}
+
+
+def _sub(args, timeout):
+    r = subprocess.run([sys.executable, *map(str, args)], capture_output=True, text=True, timeout=timeout)
+    if r.returncode:
+        raise RuntimeError(f"{Path(str(args[0])).name}: {(r.stderr or r.stdout)[-600:]}")
+    return r.stdout
+
+
+def save_ep(ep: dict, folder: Path) -> Path:
+    p = folder / "ep.json"
+    p.write_text(json.dumps(ep, ensure_ascii=False), encoding="utf-8")
+    return p
+
+
+def sheet(ep: dict, folder: Path) -> Path:
+    """Po dvije sličice iz svakog kadra (početak i kraj) za pregled prije renderovanja."""
+    out = folder / "sheet.jpg"
+    ts = [round(s["t0"] + (s["t1"] - s["t0"]) * k, 2) for s in ep["shots"] for k in (.35, .9)]
+    _sub([HERE / "engine.py", "sheet", save_ep(ep, folder), out, *ts], 300)
+    return out
+
+
+def render(ep: dict, folder: Path, out_mp4: Path, thumb: Path) -> None:
+    p = save_ep(ep, folder)
+    n, jobs = int(ep["dur"] * FPS), max(1, min(7, os.cpu_count() or 2))
+    cuts = [n * i // jobs for i in range(jobs + 1)]
+    segs = [folder / f"seg{i}.mp4" for i in range(jobs)]
+    with ThreadPoolExecutor(jobs + 1) as ex:
+        fs = [ex.submit(_sub, [HERE / "engine.py", "part", p, a, b, s], 3000) for a, b, s in zip(cuts, cuts[1:], segs)]
+        fs.append(ex.submit(_sub, [HERE / "sound.py", p, folder / "voice.wav", folder / "mix.wav"], 600))
+        for f in fs:
+            f.result()
+    (folder / "segs.txt").write_text("".join(f"file '{s.name}'\n" for s in segs))
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(folder / "segs.txt"), "-i", str(folder / "mix.wav"),
+                    "-c:v", "copy", "-af", "loudnorm=I=-14:TP=-1.5,aresample=48000", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(out_mp4)],
+                   check=True, capture_output=True, timeout=600)
+    _sub([HERE / "engine.py", "still", p, thumb, min(1.2, ep["shots"][0]["t1"] - .1)], 120)
+    for s in [*segs, folder / "segs.txt"]:
+        s.unlink(missing_ok=True)

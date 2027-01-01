@@ -15,22 +15,12 @@ story_rules:
   - Only impossible or extreme situations. NEVER anything a viewer could try at home.
   - No real people, politics, tragedies, disasters or war.
   - Choose situations that fit the available scenes (street with a tall building, space with a planet, ocean, park).
-voice: am_fenrir
-voice_speed: 1.05
-image_style: code-drawn flat vector cartoon (engine.js)
+voice: am_puck
+voice_speed: 1.18
+image_style: code-drawn flat vector cartoon (studio/chuck)
 sound:
   ambience: none
 youtube:
   description_footer: "Chuck always goes first so you don't have to. Science is real, Chuck is not. #whatif #science #funny #shorts"
   made_for_kids: false
-topics_seed:
-  - What if gravity switched off for 5 seconds?
-  - What if you jumped on the Moon?
-  - What if the Earth stopped spinning?
-  - What if you stood on the Sun for one second?
-  - What if you fell into the deepest part of the ocean?
-  - What if you jumped on Jupiter?
-  - What if you held your breath on Mars?
-  - What if all the air disappeared for 5 seconds?
-  - What if the Moon came twice as close?
-  - What if you dug a hole through the Earth?
+topics_seed: []          # teme smišlja pisac (studio/chuck_writer.py); ovdje možeš dodati svoje

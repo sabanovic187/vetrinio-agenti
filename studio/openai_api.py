@@ -87,23 +87,37 @@ def _switch(kind: str) -> str:
     return new
 
 
-def chat_json(system: str, user: str, model: str | None = None) -> dict:
+def chat_json(system: str, user: str, model: str | None = None, images: list[str] | None = None, timeout: float = 180) -> dict:
     model = model or config.settings()["text_model"]
+    content = user if not images else [{"type": "text", "text": user}] + [
+        {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(open(p, "rb").read()).decode(), "detail": "high"}} for p in images]
     payload = {"model": model,
-               "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+               "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
                "response_format": {"type": "json_object"}}
     try:
-        data = _post("/chat/completions", payload)
+        data = _post("/chat/completions", payload, timeout)
     except OpenAIError as e:
         if not _model_gone(e):
             raise
         payload["model"] = _switch("text")   # model ugašen: prelazimo na najnoviji dostupni i pamtimo ga
-        data = _post("/chat/completions", payload)
+        data = _post("/chat/completions", payload, timeout)
     text = data["choices"][0]["message"]["content"]
     try:
         return json.loads(text)
     except json.JSONDecodeError as e:
         raise OpenAIError(f"Model nije vratio ispravan JSON: {e}") from e
+
+
+def web_json(system: str, user: str, model: str | None = None, timeout: float = 300) -> dict:
+    """Kao chat_json, ali model smije pretraživati internet (za provjeru činjenica)."""
+    data = _post("/responses", {"model": model or config.settings()["text_model"], "instructions": system, "input": user,
+                                "tools": [{"type": "web_search"}]}, timeout)
+    text = "".join(c.get("text", "") for o in data.get("output", []) if o.get("type") == "message" for c in o.get("content", []))
+    a, b = text.find("{"), text.rfind("}")
+    try:
+        return json.loads(text[a:b + 1])
+    except json.JSONDecodeError as e:
+        raise OpenAIError(f"Provjera činjenica nije vratila ispravan JSON: {e}") from e
 
 
 def image(prompt: str, out_path: str, size: str = "1024x1536") -> str:

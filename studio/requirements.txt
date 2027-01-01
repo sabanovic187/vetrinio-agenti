@@ -9,4 +9,5 @@ kokoro-onnx>=0.4
 huggingface_hub>=0.24
 python-multipart>=0.0.9
 scipy>=1.11
-playwright>=1.45
+skia-python==144.1
+faster-whisper>=1.2

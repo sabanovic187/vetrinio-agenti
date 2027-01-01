@@ -1,0 +1,296 @@
+{
+ "sets": {
+  "street": {
+   "about": "sidewalk beside a 4-floor apartment building with funny neighbours in the windows (granny, cat, man with noodles, kid). Use chuck \"rise\" here to float up past the floors",
+   "ground": true
+  },
+  "city": {
+   "about": "downtown with many buildings",
+   "ground": true
+  },
+  "park": {
+   "about": "green park",
+   "ground": true
+  },
+  "desert": {
+   "about": "sand and cactus",
+   "ground": true
+  },
+  "arctic": {
+   "about": "ice and snow",
+   "ground": true
+  },
+  "beach": {
+   "about": "sand with the sea behind",
+   "ground": true
+  },
+  "ocean": {
+   "about": "open sea surface, characters bob waist-deep in the water",
+   "ground": true
+  },
+  "underwater": {
+   "about": "blue water with fish, no ground",
+   "ground": false
+  },
+  "deepsea": {
+   "about": "dark ocean floor with vents",
+   "ground": true
+  },
+  "space": {
+   "about": "black sky and stars, no ground",
+   "ground": false
+  },
+  "orbit": {
+   "about": "floating above the curved Earth",
+   "ground": false
+  },
+  "moon": {
+   "about": "grey Moon surface, Earth in the sky",
+   "ground": true
+  },
+  "mars": {
+   "about": "red rocky planet",
+   "ground": true
+  },
+  "clouds": {
+   "about": "high in the sky, no ground (falling, flying)",
+   "ground": false
+  },
+  "gasgiant": {
+   "about": "Jupiter/Saturn: coloured gas bands, NO ground, things only fall",
+   "ground": false
+  },
+  "sun": {
+   "about": "surface of the Sun",
+   "ground": true
+  },
+  "lava": {
+   "about": "volcano with lava pools",
+   "ground": true
+  },
+  "underground": {
+   "about": "shaft through the layers of the Earth, no ground",
+   "ground": false
+  },
+  "room": {
+   "about": "Chuck's living room",
+   "ground": true
+  },
+  "bedroom": {
+   "about": "dark bedroom at night",
+   "ground": true
+  },
+  "kitchen": {
+   "about": "kitchen",
+   "ground": true
+  },
+  "lab": {
+   "about": "science lab",
+   "ground": true
+  },
+  "stadium": {
+   "about": "stadium with a jumping crowd",
+   "ground": true
+  },
+  "night": {
+   "about": "city street at night",
+   "ground": true
+  },
+  "lookdown": {
+   "about": "straight down at the street from high up, Chuck's own shoes dangling (chuck and dog are drawn automatically, give no chuck/dog/props)",
+   "ground": false
+  },
+  "earthview": {
+   "about": "the whole Earth seen from space (usually no characters)",
+   "ground": false
+  }
+ },
+ "props": [
+  "arrow",
+  "balloon",
+  "bird",
+  "blackhole",
+  "bolt",
+  "bus",
+  "button",
+  "car",
+  "clock",
+  "cloud",
+  "cold",
+  "cow",
+  "crowd",
+  "cup",
+  "earth",
+  "fire",
+  "fish",
+  "hole",
+  "house",
+  "ice",
+  "icecream",
+  "lamp",
+  "magnet",
+  "meteor",
+  "moon",
+  "phone",
+  "pigeon",
+  "pizza",
+  "plane",
+  "rocket",
+  "satellite",
+  "scale",
+  "shark",
+  "sign",
+  "sofa",
+  "sun",
+  "thermo",
+  "tree",
+  "tv",
+  "ufo",
+  "umbrella",
+  "wave",
+  "weight",
+  "whale"
+ ],
+ "colors": [
+  "blue",
+  "brown",
+  "cream",
+  "dark",
+  "green",
+  "grey",
+  "navy",
+  "orange",
+  "pink",
+  "purple",
+  "red",
+  "sand",
+  "sky",
+  "teal",
+  "white",
+  "yellow"
+ ],
+ "weather": [
+  "none",
+  "rain",
+  "snow",
+  "wind",
+  "speed_up",
+  "ash",
+  "meteors",
+  "bubbles",
+  "heat",
+  "dark",
+  "freeze",
+  "alarm"
+ ],
+ "actions": {
+  "stand": "stands, breathing",
+  "shrug": "shrugs",
+  "hips": "hands on hips, overconfident",
+  "cheer": "arms up, celebrating",
+  "hide_face": "covers his face",
+  "hold_head": "hands on head",
+  "wave": "waves",
+  "point_up": "points up",
+  "think": "hand on chin",
+  "lean": "leans casually",
+  "sit": "sits on the ground",
+  "walk_in": "walks in from the left",
+  "run_out": "sprints out of frame to the right",
+  "run": "runs on the spot",
+  "sneak": "sneaks",
+  "dance": "dances",
+  "panic": "runs around screaming",
+  "push": "pushes something heavy on his right",
+  "jump": "jumps up and lands, repeats",
+  "launch": "crouches, then shoots up out of frame",
+  "rise": "floats steadily upwards, camera follows",
+  "float": "floats weightless",
+  "tumble": "spins head over heels",
+  "fall": "falls screaming, camera follows (sets without ground)",
+  "drop_in": "drops from the sky and lands squashed like rubber",
+  "squash": "gets squashed flat by heavy weight or gravity",
+  "stretch": "gets stretched like spaghetti",
+  "shiver": "freezing",
+  "blown": "leans against a strong wind, sliding back",
+  "flag": "blown horizontal like a flag",
+  "swim": "swims",
+  "sink": "sinks slowly"
+ },
+ "moods": [
+  "happy",
+  "smug",
+  "excited",
+  "confused",
+  "worried",
+  "shocked",
+  "terrified",
+  "deadpan",
+  "dizzy",
+  "freezing",
+  "hot",
+  "straining",
+  "holding_breath",
+  "looking_down",
+  "looking_up",
+  "sleepy"
+ ],
+ "dog": {
+  "stand": "stands, wags tail",
+  "look": "stares at the viewer, wide-eyed",
+  "run": "runs on the spot",
+  "run_in": "runs in from the right",
+  "run_out": "bolts out of frame",
+  "jump": "hops",
+  "float": "floats paddling its legs",
+  "rise": "floats up beside Chuck",
+  "tumble": "spins in the air",
+  "fall": "falls beside Chuck",
+  "panic": "runs in circles",
+  "swim": "paddles",
+  "shiver": "freezes",
+  "squash": "gets squashed flat",
+  "stretch": "gets even longer",
+  "blown": "hangs in the wind like a flag",
+  "launch": "shoots up out of frame",
+  "drop_in": "drops from the sky, bounces",
+  "on_back": "lies on its back, legs up",
+  "follow": "copies what Chuck is doing"
+ },
+ "cams": {
+  "wide": "everything visible",
+  "medium": "Chuck from the knees up plus his surroundings",
+  "close": "big close-up of Chuck's face",
+  "feet": "close-up of Chuck's shoes and the ground",
+  "dog": "close-up of the dog",
+  "prop": "close-up of the first prop",
+  "far": "very wide, Chuck looks tiny"
+ },
+ "moves": {
+  "still": "does not move",
+  "hover": "hovers",
+  "fall": "falls down through the frame",
+  "rise": "rises out of frame",
+  "fly_left": "crosses the frame right to left",
+  "fly_right": "crosses left to right",
+  "grow": "grows huge",
+  "shrink": "shrinks to nothing",
+  "spin": "spins",
+  "shake": "trembles",
+  "bounce": "bounces",
+  "drop": "drops in from above and stops",
+  "pop": "pops into existence",
+  "orbit": "circles around",
+  "slide_in": "slides in from the right",
+  "swing": "swings"
+ },
+ "slots": [
+  "left",
+  "center",
+  "right",
+  "up_left",
+  "up",
+  "up_right",
+  "backdrop"
+ ]
+}
