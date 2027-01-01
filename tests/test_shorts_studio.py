@@ -139,3 +139,21 @@ def test_custom_office_profile(setup, monkeypatch):
     g = ana.post(f"/api/office/{o1}/profile/generate", json={"idea": "Kraće priče, muški dubok glas, noir stil"})
     assert g.status_code == 200 and "Noir Tales" in g.json()["profile_yaml"]
     assert bane.post(f"/api/office/{o1}/profile/generate", json={"idea": "xxxxxxxxxxxxxxxxxxxxxx"}).status_code == 403
+
+
+def test_anim_validate_and_build():
+    import copy
+    from studio import animate
+    spec = animate.validate(copy.deepcopy(animate.EXAMPLE))
+    spans = [(0.2 + i * 2, 1.9 + i * 2) for i in range(len(spec["lines"]))]
+    ep = animate.build_ep(spec, spans, spans[-1][1] + 1.5)
+    assert ep["scene"] == "street" and ep["numbers"][-1]["text"] == "0"
+    assert all(k["t"] <= ep["duration"] for a in ep["actors"] for k in a["track"])
+    bad = copy.deepcopy(animate.EXAMPLE)
+    bad["chuck"][0]["pose"] = "backflip"
+    with pytest.raises(ValueError):
+        animate.validate(bad)
+    bad = copy.deepcopy(animate.EXAMPLE)
+    bad["fx"][0]["t"] = "L9.end"
+    with pytest.raises(ValueError):
+        animate.validate(bad)

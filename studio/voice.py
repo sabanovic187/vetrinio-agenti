@@ -10,7 +10,7 @@ from . import config
 
 REPO = "onnx-community/Kokoro-82M-v1.0-ONNX"
 VOICES = ["af_heart", "af_bella", "af_nicole", "af_sarah", "bf_emma", "bf_isabella",
-          "am_michael", "am_adam", "bm_george", "bm_lewis"]
+          "am_michael", "am_adam", "am_fenrir", "am_puck", "am_eric", "am_liam", "bm_george", "bm_lewis"]
 _k = None
 _lock = threading.Lock()
 
@@ -20,13 +20,15 @@ def ensure_models() -> None:
     model = config.MODELS / "kokoro.onnx"
     voices = config.MODELS / "voices.npz"
     if model.exists() and voices.exists():
-        return
+        import numpy as _np
+        if set(VOICES) <= set(_np.load(voices).files):
+            return
     from huggingface_hub import hf_hub_download
     if not model.exists():
         p = hf_hub_download(REPO, "onnx/model.onnx", local_dir=str(config.MODELS / "hf"))
         model.write_bytes(open(p, "rb").read())
-    vs = {}
-    for v in VOICES:
+    vs = dict(np.load(voices)) if voices.exists() else {}
+    for v in [v for v in VOICES if v not in vs]:
         p = hf_hub_download(REPO, f"voices/{v}.bin", local_dir=str(config.MODELS / "hf"))
         vs[v] = np.fromfile(p, dtype=np.float32).reshape(-1, 1, 256)
     np.savez(voices, **vs)
