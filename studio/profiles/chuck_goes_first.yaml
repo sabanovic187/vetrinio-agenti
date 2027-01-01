@@ -10,7 +10,7 @@ title_card: |
   The "what if" question itself, 5-10 words, that does NOT reveal the answer.
   Examples: "What if gravity disappeared for 5 seconds?", "What if you fell into a black hole?"
 length:
-  words: [70, 90]        # 30-35 s naracije
+  words: [65, 80]        # 30-35 s naracije
   lines: [7, 11]
 characters: |
   Chuck: an ordinary man in his late 20s, messy short dark hair, bright orange hoodie, blue jeans, white sneakers,
@@ -25,7 +25,9 @@ story_rules:
   - Use real numbers where they help (speeds, temperatures, distances, times) and put the key number of a line
     into that line's "number" field so it can be shown on screen.
   - Chuck always does exactly the wrong thing; the dog reacts and suffers the same fate in a cartoon way.
-  - Funny ending. No blood, no injuries, no death: cut away right before the impact.
+  - Funny ending. No blood, no injuries, no death: the story simply stops right before the impact
+    (end on the moment just before it, never say "cut" or describe the cut).
+  - Make the three stages clear from the story itself ("First...", "Then...", "And then..."), never "Stage 1:".
   - Chuck is completely fine in the next episode; never reference previous episodes.
   - Only impossible or extreme situations (no gravity, falling into the Sun, frozen time, giant bugs...).
     NEVER anything a viewer could try at home (no chemicals, fire, electricity, heights, stunts, challenges).

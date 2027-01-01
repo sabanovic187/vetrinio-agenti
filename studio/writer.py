@@ -26,7 +26,8 @@ SCHEMA_HINT = """Return JSON with exactly these keys:
   "youtube": {"title": "max 70 chars, no clickbait lies", "description": "2 short sentences", "tags": ["..."]},
   "sources": ["only for true stories: fact + source"]
 }
-Rules for lines: {LINES} lines, {WORDS} words in total (captions). Each line is one or two short sentences. "scene" is an index into "scenes"
+Lines contain ONLY the words the narrator says out loud: never stage directions, camera or editing words
+("cut", "cuts away", "scene", "zoom", "[laughs]"), never labels like "Stage 1:". Rules for lines: {LINES} lines, {WORDS} words in total (captions). Each line is one or two short sentences. "scene" is an index into "scenes"
 (0-based). Scene 0 is the title card background and is used only by the title_card, so lines start at scene 1
 and move forward through the scenes in order (several consecutive lines may share a scene).
 "pause" is the silence after the line in seconds (0.2-0.8); the final line has pause 0.
