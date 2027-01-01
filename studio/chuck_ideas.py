@@ -276,11 +276,12 @@ Would you try two seconds?
 
 
 def _parse() -> list[dict]:
+    from .chuck_shots import SHOTS
     out = []
     for block in TEXT.strip().split("\n\n"):
         head, *rows = block.split("\n")
         topic, title = [x.strip() for x in head.split("|")]
-        out.append({"topic": topic, "title": title, "direction": None,
+        out.append({"topic": topic, "title": title, "direction": SHOTS.get(topic),
                     "lines": [{"say": r.rstrip(" /"), "gap": .42 if r.endswith("/") else .15 if i == 0 else .22} for i, r in enumerate(rows)]})
     return out
 
@@ -292,3 +293,9 @@ READY.insert(1, READY.pop(2))     # da se dvije epizode s gotovom režijom ne ni
 def next_ready(recent: list[str]) -> dict | None:
     used = {str(t).lower() for t in recent}
     return next((e for e in READY if e["topic"].lower() not in used), None)
+
+
+def by_title(text: str) -> dict | None:
+    """Ako je upisana tema zapravo naslov gotove epizode, napravi baš nju (npr. ponovo)."""
+    n = lambda x: "".join(ch for ch in str(x).lower() if ch.isalnum())
+    return next((e for e in READY if n(text) in (n(e["topic"]), n(e["title"]), n(e["lines"][0]["say"]))), None)

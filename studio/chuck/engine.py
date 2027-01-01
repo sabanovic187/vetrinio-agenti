@@ -73,7 +73,7 @@ def dogpose(do,u,t,d):
 def camera(sh,t,px,h,dx,dh):
     u=(t-sh['t0'])/max(.1,sh['t1']-sh['t0']); e=ease(u); m=sh.get('move','push'); cam=sh['cam']
     X,Y,Z={'wide':(540,960,1),'medium':((px*.65+540*.35),G0-370-h,1.3),'close':(px,G0-375-h,2.35),'feet':(px,G0-75-h,5),'dog':(dx,G0-120-dh,2),'far':(540,1180,.62),'prop':(540,960,1)}[cam]
-    if cam=='prop' and sh['props']: q=sh['props'][0]; x,y=SLOT[q['slot']]; X,Y,Z=lerp(x,540,.1),(y or G0-130*q['size']),1.7/max(1,.85*q['size'])
+    if cam=='prop' and sh['props']: q=sh['props'][0]; x,y=(q['x'],q.get('y') or 0) if 'x' in q else SLOT[q['slot']]; X,Y,Z=lerp(x,540,.1),(y or G0-130*q['size']),1.7/max(1,.85*q['size'])
     if cam in('wide','far'): Y-=max(0,h-260) if h>0 else h
     Z*={'push':1+.09*e,'pull':1.1-.1*e,'hold':1+.02*e,'crash':1+.45*ease(u/.25)}.get(m,1+.05*e)
     if sh.get('whip') and t-sh['t0']<.16: X+=700*(1-ease((t-sh['t0'])/.16))
@@ -81,8 +81,8 @@ def camera(sh,t,px,h,dx,dh):
 def put_prop(c,q,t,sh,px,h):
     u=t-q['t']; 
     if u<0: return
-    x,y=SLOT[q['slot']]; s=q['size']*(2.1 if q['slot']=='backdrop' else 1); gr=y==0; 
-    if not gr and sh['cam'] in('medium','close') and sh.get('chuck') and q['slot']!='backdrop':
+    x,y=(q['x'],q.get('y') or 0) if 'x' in q else SLOT[q['slot']]; s=q['size']*(2.1 if q['slot']=='backdrop' else 1); gr=y==0; 
+    if not gr and 'x' not in q and sh['cam'] in('medium','close') and sh.get('chuck') and q['slot']!='backdrop':
         X0,Y0,Z0=camera(dict(sh,move='hold',shake=0,whip=False),sh['t0'],CX[sh['chuck']['pos']],0,0,0); x=X0+(x-540)/Z0*(.92 if Z0<2 else 1.05); y=Y0+(y-960)/Z0; s/=Z0**.5
     y=y or G0-112*s+20; rot=0; do=q['do']; k=1; L=max(.6,sh['t1']-q['t'])
     if do=='hover': y+=22*S(t*2.2)
@@ -123,14 +123,16 @@ def shot(c,sh,t):
         if ch and h<1500: k=max(.25,1-max(0,h)/600); el(c,px,G0+8,110*k*p['sx'],15*k,P(INK,.22*k))
         if dg and dh<1500: k=max(.25,1-max(0,dh)/600); el(c,dx,G0+44,125*k,13*k,P(INK,.2*k))
     for q in sh['props']:
-        if not(q['slot']=='backdrop' or q.get('behind')): put_prop(c,q,t,sh,px,h)
-    if dg: dog(c,dx,G0-12-dh,f['rot'],t,f['fl'],f['run'],flip=f.get('flip',dg['x']>px and do not in('run_out',)),wear='helmet' if dg.get('helmet') else '',eye=f['eye'],sx=f['sx'],sy=f['sy'])
+        if not(q['slot']=='backdrop' or q.get('behind') or q.get('front')): put_prop(c,q,t,sh,px,h)
+    if dg: dog(c,dx,G0-12-dh,f['rot'],t,f['fl'],f['run'],flip=dg['flip'] if 'flip' in dg else f.get('flip',dg['x']>px and do not in('run_out',)),wear='helmet' if dg.get('helmet') else '',eye=f['eye'],sx=f['sx'],sy=f['sy'])
     if ch:
         bl=m.get('blink',0) or (1 if (t+.7)%2.9<.11 else 0); lx,ly=p['look']; wear=ch.get('wear','')
         hr=hero(c,px,G0-h,t,fl=p['fl'],air=p['air'],crouch=p['crouch'],fall=p['fall'],look=(lx+.25*S(t*1.1),ly),wide=p['wide'],blink=bl,mouth=m.get('mouth','smile'),brow=p['brow'],tilt=p['tilt'],arms=p['arms'],legs=p['legs'],wear=wear,skin=m.get('skin','F6B98C'),eye=m.get('eye',''),sx=p['sx'],sy=p['sy'],spin=p['spin'])
         if ch.get('hold') and not p['spin']: c.save(); a=math.radians(p['tilt']); x0,y0=hr[0]*p['sx'],hr[1]*p['sy']; c.translate(px+x0*math.cos(a)-y0*math.sin(a)+6,G0-h+x0*math.sin(a)+y0*math.cos(a)-(38 if ch['hold']!='balloon' else 130)); c.scale(.6,.6); PROPS[ch['hold']](c,t); c.restore()
         if key['mood'] in('worried','hot','straining'):
             for i in range(2): v=(t*1.1+i*.5)%1; el(c,px+(-1)**i*118,G0-h-480+110*v,8,12,P('7FC8F0',1-v))
+    for q in sh['props']:
+        if q.get('front'): put_prop(c,q,t,sh,px,h)
     if st['over']: st['over'](c,t,Y,wl)
     c.restore(); weather(c,sh.get('weather','none'),t)
 def frame(c,t,ep):

@@ -109,6 +109,8 @@ def validate_shots(raw: dict, lines: list[dict]) -> dict:
                 keys[0]["at"] = o["at"]
                 pos = o["chuck"]["pos"] if o["chuck"] else "none"
                 o["dog"] = {"x": {"left": 800, "center": 865, "right": 260, "none": 540}[pos], "keys": keys, "helmet": bool(dg.get("helmet"))}
+                if dg.get("fix") is not None:       # ručna režija: tačno mjesto i smjer psa
+                    o["dog"].update(x=max(0., min(1080., float(dg["fix"]))), fix=dg["fix"], flip=bool(dg.get("flip")))
             taken = {o["chuck"]["pos"]: "chuck"} if o["chuck"] else {}
             if dg:
                 taken["left" if o["dog"]["x"] < 400 else "center" if o["dog"]["x"] < 700 else "right"] = "the dog"
@@ -121,9 +123,13 @@ def validate_shots(raw: dict, lines: list[dict]) -> dict:
                     p["f"], p["shapes"] = "custom", _shapes(q["shapes"], pw + ".shapes")
                 else:
                     p["f"] = _pick(q.get("f"), V["props"], pw + ".f")
-                if p["slot"] in taken and not p["behind"] and p["do"] not in ("fall", "drop", "fly_left", "fly_right", "orbit", "rise"):
+                if q.get("x") is not None:      # tačno mjesto (ručna režija): x 0-1080, y 0-1920, y 0 = na tlu
+                    p["x"], p["y"] = max(-400., min(1500., float(q["x"]))), max(0., min(1900., float(q.get("y") or 0)))
+                if q.get("front"):
+                    p["front"] = True
+                if "x" not in p and p["slot"] in taken and not p["behind"] and p["do"] not in ("fall", "drop", "fly_left", "fly_right", "orbit", "rise"):
                     raise ValueError(f"{pw}: slot '{p['slot']}' is already used by {taken[p['slot']]}. Use another slot, up_left/up/up_right, backdrop, or behind:true")
-                if p["slot"] in POS:
+                if "x" not in p and p["slot"] in POS:
                     taken[p["slot"]] = p["f"]
                 o["props"].append(p)
             need = {"close": "chuck", "medium": "chuck", "feet": "chuck", "dog": "dog", "prop": "props"}.get(o["cam"])

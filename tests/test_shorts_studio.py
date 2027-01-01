@@ -257,7 +257,8 @@ def test_chuck_ready_scripts(monkeypatch):
     for e in cw.READY:
         try:
             cw.check_script(e)
-        except ValueError as x:
+            cw.animate.validate_shots(e["direction"], e["lines"])      # svaka ima ručno složene kadrove
+        except (ValueError, TypeError, AttributeError) as x:
             bad.append(f"{e['topic']}: {x}")
     assert not bad, "\n".join(bad)
     assert len({e["topic"] for e in cw.READY}) == len(cw.READY) == 20
@@ -267,3 +268,5 @@ def test_chuck_ready_scripts(monkeypatch):
     s = cw.write({}, [], None)
     assert s["topic"] == ce.JUMP["topic"] and s["reviewed"] and s["direction"]["shots"]
     assert cw.write({}, [s["topic"], cw.READY[1]["topic"]], None)["topic"] == ce.HOLE["topic"]
+    for e in cw.READY:                                                  # nijedna ne zove AI, ni po naslovu
+        assert cw.write({}, [], e["title"])["topic"] == e["topic"]

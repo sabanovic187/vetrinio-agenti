@@ -11,7 +11,7 @@ import re
 
 from . import animate, openai_api
 from .chuck_examples import GRAVITY, HOLE
-from .chuck_ideas import READY, next_ready
+from .chuck_ideas import READY, by_title, next_ready
 
 MODEL = "gpt-5.5"
 PASS = 8.0
@@ -321,7 +321,7 @@ If everything is good return {{"ok": true}}. Otherwise return {{"ok": false, "pr
 
 
 def write(profile: dict, recent: list[str], topic: str | None = None) -> dict:
-    ready = None if topic else next_ready(recent)
+    ready = by_title(topic) if topic else next_ready(recent)
     if ready:
         s = {**check_script(ready), "score": 10, "sources": [], "source": "zaliha"}
         s["description"] = s["lines"][0]["say"] + " Chuck found out."
