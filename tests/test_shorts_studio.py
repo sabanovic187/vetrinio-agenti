@@ -121,3 +121,21 @@ def test_writer_validate():
     assert s["lines"][-1]["pause"] == 0.0
     with pytest.raises(ValueError):
         writer.validate({"title_card": "x", "lines": [], "scenes": [], "youtube": {}}, 7)
+
+
+def test_custom_office_profile(setup, monkeypatch):
+    admin, ana, bane, o1, o2 = setup
+    from studio import openai_api
+    fake = {"name": "Noir Tales", "format": "f", "title_card": "t", "story_rules": ["a"], "voice": "bm_george (deep)",
+            "voice_speed": 3, "scenes": 20, "image_style": "noir comic", "sound": {"ambience": "soft"},
+            "youtube": {}, "topics_seed": ["x"]}
+    monkeypatch.setattr(openai_api, "chat_json", lambda s, u, model=None: dict(fake))
+    assert admin.post("/api/admin/office", json={"name": "N", "template": "custom", "username": "cira", "idea": "kratko"}).status_code == 400
+    r = admin.post("/api/admin/office", json={"name": "Noir", "template": "custom", "username": "cira",
+                                              "idea": "Detektivske priče u noir stilu sa dubokim glasom"})
+    assert r.status_code == 200, r.text
+    p = db.office(r.json()["office_id"])["profile"]
+    assert p["voice"] == "bm_george" and p["scenes"] == 9 and p["voice_speed"] == 1.15
+    g = ana.post(f"/api/office/{o1}/profile/generate", json={"idea": "Kraće priče, muški dubok glas, noir stil"})
+    assert g.status_code == 200 and "Noir Tales" in g.json()["profile_yaml"]
+    assert bane.post(f"/api/office/{o1}/profile/generate", json={"idea": "xxxxxxxxxxxxxxxxxxxxxx"}).status_code == 403

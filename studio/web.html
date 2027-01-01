@@ -178,9 +178,16 @@ function settingsView(s) {
       <div><label>Videa dnevno (0–4)</label><input id="vpd" type="number" min="0" max="4" value="${s.office.videos_per_day}" style="width:90px"></div>
       <div><label>Kanal aktivan</label><select id="act"><option value="1" ${s.office.active?"selected":""}>Da</option><option value="0" ${!s.office.active?"selected":""}>Ne (pauza)</option></select></div>
     </div>
-    <label>Profil kanala: tema, pravila pisanja, glas (af_heart, bf_emma, am_michael…), stil slika, zvuk</label>
+    <label>Promijeni kanal opisom (AI prepravi profil ispod; ništa se ne sprema dok ne klikneš Sačuvaj)</label>
+    <div class="row" style="margin-bottom:14px"><textarea id="idea" style="min-height:70px;flex:1" placeholder="Npr: Kraće priče, više napetosti, muški dubok glas, stil slika kao stari noir stripovi."></textarea>
+      <button class="ghost" id="gen">✨ Napravi profil</button></div>
+    <label>Profil kanala (napredno): tema, pravila pisanja, glas (af_heart, bf_emma, am_michael…), stil slika, zvuk</label>
     <textarea id="prof" spellcheck="false">${esc(s.office.profile_yaml)}</textarea>
     <div class="row" style="margin-top:12px"><button id="save">Sačuvaj</button><span class="mute" id="msg"></span></div></div>`;
+  $("#gen").onclick = async () => { $("#gen").disabled = true; $("#gen").textContent = "Pravim…";
+    try { const r = await api(`/api/office/${OFFICE}/profile/generate`, {method:"POST", body:{idea:$("#idea").value}}); $("#prof").value = r.profile_yaml;
+          $("#msg").textContent = "Profil je napravljen. Pregledaj ga i klikni Sačuvaj."; } catch (e) { $("#msg").textContent = e.message; }
+    $("#gen").disabled = false; $("#gen").textContent = "✨ Napravi profil"; };
   $("#save").onclick = async () => {
     try { await api(`/api/office/${OFFICE}/settings`, {method:"POST", body:{videos_per_day:+$("#vpd").value, active:$("#act").value==="1", profile_yaml:$("#prof").value}});
           $("#msg").textContent = "Sačuvano."; } catch (e) { $("#msg").textContent = e.message; } };
@@ -188,13 +195,14 @@ function settingsView(s) {
 
 async function adminView() {
   const [users, st] = await Promise.all([api("/api/admin/users"), api("/api/admin/settings")]);
-  const tpl = ME.templates.map(t => `<option>${t}</option>`).join("");
+  const tpl = `<option value="custom">✨ Vlastiti kanal (opiši ideju)</option>` + ME.templates.map(t => `<option value="${t}">Šablon: ${t}</option>`).join("");
   $("#view").innerHTML = `<div class="card" style="margin-bottom:16px"><b>Nova kancelarija</b>
     <div class="row" style="margin-top:10px">
       <input id="on" placeholder="Naziv kanala (npr. Creepy Confessions)">
       <select id="ot">${tpl}</select>
       <input id="ou" placeholder="korisničko ime vlasnika">
       <button id="oc">Napravi</button></div>
+    <textarea id="oi" style="min-height:90px;margin-top:10px" placeholder="Opiši kanal svojim riječima (može na bosanskom). Npr: Jezive ispovijesti u stilu Reddita, svaka priča ima obrt na kraju, mračne crtane ilustracije, tih ženski glas."></textarea>
     <div id="inv" style="margin-top:12px"></div></div>
     <div class="card" style="margin-bottom:16px"><b>Podešavanja studija</b>
       <div class="mute" style="font-size:13px;margin:4px 0 12px">Ključeve upisuješ samo ovdje. Nakon spremanja se više ne prikazuju (samo ✓ da su postavljeni).</div>
@@ -221,8 +229,11 @@ async function adminView() {
   $("#s_save").onclick = () => saveSt({});
   $("#s_wt").onclick = () => confirm("Stari token radnika prestaje raditi. Nastaviti?") && saveSt({regenerate_worker_token:true});
   const showInv = url => $("#inv").innerHTML = `<label>Pošalji ovaj link vlasniku (vrijedi 3 dana; na njemu postavlja svoju lozinku):</label><div class="copy">${esc(url)}</div>`;
-  $("#oc").onclick = async () => { try { const r = await api("/api/admin/office", {method:"POST", body:{name:$("#on").value, template:$("#ot").value, username:$("#ou").value}});
-    ME = await api("/api/me"); showInv(r.invite); } catch (e) { alert(e.message); } };
+  $("#ot").onchange = () => $("#oi").classList.toggle("hidden", $("#ot").value !== "custom");
+  $("#oc").onclick = async () => { $("#oc").disabled = true; $("#oc").textContent = "Pravim profil…";
+    try { const r = await api("/api/admin/office", {method:"POST", body:{name:$("#on").value, template:$("#ot").value, username:$("#ou").value, idea:$("#oi").value}});
+    ME = await api("/api/me"); showInv(r.invite); } catch (e) { alert(e.message); }
+    $("#oc").disabled = false; $("#oc").textContent = "Napravi"; };
   document.querySelectorAll("[data-inv]").forEach(b => b.onclick = async () => { const r = await api(`/api/admin/invite/${encodeURIComponent(b.dataset.inv)}`, {method:"POST"}); showInv(r.invite); });
 }
 boot();

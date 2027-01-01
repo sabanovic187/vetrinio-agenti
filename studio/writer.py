@@ -92,3 +92,49 @@ def validate(data: dict, n: int) -> dict:
 
 def as_json(script: dict) -> str:
     return json.dumps(script, ensure_ascii=False)
+
+
+PROFILE_SYSTEM = """You design faceless YouTube Shorts channels that are produced automatically:
+an AI writes the script, an image model draws 6-8 illustrations, a text-to-speech voice narrates, captions are burned in.
+Given the owner's idea, you write the channel profile the pipeline will follow. Answer with JSON only."""
+
+VOICES_HELP = ("af_heart (warm female, US), af_bella (bright female, US), af_nicole (soft whisper, US), "
+               "af_sarah (calm female, US), bf_emma (calm female, UK), bf_isabella (female, UK), "
+               "am_michael (deep male, US), am_adam (male, US), bm_george (deep male, UK), bm_lewis (male, UK)")
+
+
+def generate_profile(idea: str, language: str = "en") -> dict:
+    user = f"""Channel idea from the owner (may be written in Bosnian; the channel itself is in language '{language}'):
+\"\"\"{idea.strip()[:2000]}\"\"\"
+
+Return JSON with exactly these keys:
+{{
+  "name": "short catchy channel name",
+  "language": "{language}",
+  "format": "3-5 sentences: what one Short looks like, length 40-55 s, structure, narrator, ending",
+  "title_card": "how to write the on-screen hook shown in the first 2 seconds, with 1-2 example patterns",
+  "story_rules": ["6-9 concrete rules for the writer, including: originality (never copy existing posts, films or
+                   creators), word count 105-135, no real private people, platform-safe content, no call to action
+                   inside the story, and for factual channels: only verifiable facts with sources"],
+  "voice": "one of: {VOICES_HELP}",
+  "voice_speed": 0.9,
+  "scenes": 7,
+  "image_style": "one paragraph: consistent illustration style for ALL images (medium, colors, lighting, mood),
+                  ending with: vertical composition, no text, no letters, no watermark",
+  "sound": {{"ambience": "drone | soft | none", "static_on_keywords": []}},
+  "youtube": {{"description_footer": "one line + 3-5 hashtags incl. #shorts", "made_for_kids": false}},
+  "topics_seed": ["10 specific starting topics"]
+}}
+Only use "drone" ambience and static keywords for horror/mystery channels."""
+    p = openai_api.chat_json(PROFILE_SYSTEM, user)
+    need = ("format", "image_style", "story_rules")
+    if not all(p.get(k) for k in need):
+        raise ValueError("AI nije vratio potpun profil, probaj ponovo")
+    p["voice"] = str(p.get("voice", "af_heart")).split()[0].strip(",")
+    from .voice import VOICES
+    if p["voice"] not in VOICES:
+        p["voice"] = "af_heart"
+    p["scenes"] = min(max(int(p.get("scenes", 7)), 5), 9)
+    p["voice_speed"] = min(max(float(p.get("voice_speed", 0.9)), 0.75), 1.15)
+    p["idea"] = idea.strip()[:2000]
+    return p

@@ -293,6 +293,25 @@ def save_settings(office_id: int, body: Settings, studio: str | None = Cookie(de
     return {"ok": True}
 
 
+class Idea(BaseModel):
+    idea: str
+
+
+@app.post("/api/office/{office_id}/profile/generate")
+def generate_profile(office_id: int, body: Idea, studio: str | None = Cookie(default=None)) -> dict:
+    """Napravi prijedlog profila iz opisa. Ne sprema se dok korisnik ne klikne Sačuvaj."""
+    u = _user(studio)
+    _office_for(u, office_id)
+    if len(body.idea.strip()) < 15:
+        raise HTTPException(400, "Opiši ideju kanala u bar jednoj rečenici")
+    from . import writer
+    try:
+        prof = writer.generate_profile(body.idea)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Profil nije napravljen: {e}")
+    return {"profile_yaml": yaml.safe_dump(prof, allow_unicode=True, sort_keys=False, width=110)}
+
+
 @app.post("/api/office/{office_id}/telegram")
 def telegram_link(office_id: int, studio: str | None = Cookie(default=None)) -> dict:
     u = _user(studio)
@@ -318,20 +337,30 @@ class NewOffice(BaseModel):
     name: str
     template: str
     username: str
+    idea: str | None = None
 
 
 @app.post("/api/admin/office")
 def admin_new_office(body: NewOffice, studio: str | None = Cookie(default=None)) -> dict:
     _admin(studio)
-    if body.template not in config.profile_templates():
+    if body.template != "custom" and body.template not in config.profile_templates():
         raise HTTPException(400, "Nepoznat šablon")
+    if body.template == "custom" and len((body.idea or "").strip()) < 15:
+        raise HTTPException(400, "Opiši ideju kanala u bar jednoj rečenici")
     uname = re.sub(r"[^a-z0-9_.-]", "", body.username.strip().lower())
     if not uname or db.one("SELECT 1 FROM users WHERE username = ?", (uname,)):
         raise HTTPException(400, "Korisničko ime je prazno ili zauzeto")
     slug = re.sub(r"[^a-z0-9]+", "-", body.name.lower()).strip("-") or f"k{secrets.token_hex(3)}"
     if db.one("SELECT 1 FROM offices WHERE slug = ?", (slug,)):
         slug += "-" + secrets.token_hex(2)
-    prof = config.profile_template(body.template)
+    if body.template == "custom":
+        from . import writer
+        try:
+            prof = writer.generate_profile(body.idea)
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(502, f"Profil nije napravljen: {e}")
+    else:
+        prof = config.profile_template(body.template)
     oid = db.ex("INSERT INTO offices(slug, name, profile) VALUES (?, ?, ?)",
                 (slug, body.name.strip()[:60], json.dumps(prof, ensure_ascii=False)))
     uid = db.ex("INSERT INTO users(username, office_id) VALUES (?, ?)", (uname, oid))
