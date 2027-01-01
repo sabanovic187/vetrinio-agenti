@@ -116,7 +116,22 @@ services:
       - n8ndata:/home/node/.n8n
     depends_on: [agents]
 
+  # Studio: kancelarije za YouTube Shorts kanale (studio.vetrinio.com preko istog Cloudflare tunela).
+  # Odvojen od Vetrinija: svoja baza (SQLite u /data), svoj .env, bez pristupa ključevima prodavnice.
+  studio:
+    build:
+      context: .
+      dockerfile: studio/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: studio/.env
+        required: false
+    volumes:
+      - studiodata:/data
+    expose: ["8300"]
+
 volumes:
+  studiodata:
   pgdata:
   media:
   skillwork:

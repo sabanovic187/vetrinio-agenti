@@ -1,0 +1,32 @@
+name: True Stories
+language: en
+format: |
+  Vertical YouTube Short, 40-55 seconds. One surprising TRUE story from history or real life, told by a
+  narrator. Opens with a title card hook, tells the story with concrete facts, ends on a punchline fact.
+title_card: |
+  A hook of 8-16 words that makes the viewer need the answer, e.g.
+  "This woman survived the Titanic... and two more shipwrecks."
+story_rules:
+  - Only real, well-documented events. Every name, date and number must be verifiable.
+  - Put the facts you rely on into "sources" (short description + URL if known). If unsure, choose another story.
+  - Third person, past tense, energetic but clear. 105-135 words total.
+  - No living private individuals; public historical figures are fine. No graphic violence.
+  - The last line is a surprising closing fact.
+  - No call to action inside the story.
+voice: af_heart
+voice_speed: 0.95
+scenes: 7
+image_style: |
+  warm storybook cartoon illustration, clean lines, rich colors, historical setting details,
+  cinematic composition, vertical, no text, no letters, no watermark, not photorealistic
+sound:
+  ambience: soft
+  static_on_keywords: []
+youtube:
+  description_footer: "True story. Sources in the comments. #history #truestory #didyouknow #shorts"
+  made_for_kids: false
+topics_seed:
+  - Violet Jessop survived Titanic, Olympic and Britannic
+  - Tsutomu Yamaguchi survived both atomic bombs
+  - The Great Emu War of 1932
+  - The dancing plague of 1518

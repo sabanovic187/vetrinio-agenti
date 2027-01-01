@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="bs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio</title>
+<style>
+  :root { --bg:#0e0f13; --card:#171922; --line:#262a36; --text:#e9eaf0; --mute:#8b90a0; --acc:#e8c36a; --ok:#4fc38a; --bad:#e0625a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:14px 18px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:2; }
+  header b { font-size:17px; letter-spacing:.3px; }
+  header .sp { flex:1; }
+  select, input, textarea, button { font:inherit; color:var(--text); background:#11131a; border:1px solid var(--line); border-radius:10px; padding:9px 12px; }
+  textarea { width:100%; min-height:420px; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:13px; }
+  button { background:var(--acc); color:#1a1508; border:0; font-weight:650; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--text); border:1px solid var(--line); font-weight:500; }
+  button.bad { background:var(--bad); color:#fff; }
+  button:disabled { opacity:.5; cursor:default; }
+  main { max-width:1100px; margin:0 auto; padding:18px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .mute { color:var(--mute); }
+  .tabs { display:flex; gap:6px; margin:6px 0 16px; }
+  .tabs button { background:transparent; color:var(--mute); border:1px solid transparent; font-weight:550; }
+  .tabs button.on { color:var(--text); border-color:var(--line); background:var(--card); }
+  .stats { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+  .pill { border:1px solid var(--line); border-radius:999px; padding:5px 12px; font-size:13px; color:var(--mute); }
+  .pill.on { color:var(--ok); border-color:#2b5a44; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:14px; }
+  .job { background:var(--card); border:1px solid var(--line); border-radius:16px; overflow:hidden; display:flex; flex-direction:column; }
+  .job .media { aspect-ratio:9/16; background:#0a0b0f; display:flex; align-items:center; justify-content:center; color:var(--mute); font-size:13px; text-align:center; padding:10px; }
+  .job video, .job img { width:100%; height:100%; object-fit:cover; display:block; }
+  .job .body { padding:12px; display:flex; flex-direction:column; gap:8px; flex:1; }
+  .job .t { font-weight:650; font-size:14px; }
+  .st { font-size:12px; font-weight:650; text-transform:uppercase; letter-spacing:.5px; }
+  .st.review { color:var(--acc); } .st.approved { color:var(--ok); } .st.rejected, .st.failed { color:var(--bad); } .st.queued, .st.working { color:var(--mute); }
+  .center { min-height:80vh; display:flex; align-items:center; justify-content:center; }
+  .login { width:min(380px, 92vw); display:flex; flex-direction:column; gap:10px; }
+  .err { color:var(--bad); min-height:20px; font-size:14px; }
+  .hidden { display:none !important; }
+  label { font-size:13px; color:var(--mute); display:block; margin-bottom:4px; }
+  .copy { word-break:break-all; background:#11131a; border:1px solid var(--line); border-radius:10px; padding:10px; font-size:13px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const $ = (s, el=document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function api(path, opts={}) {
+  const r = await fetch(path, {credentials:"same-origin", headers:{"Content-Type":"application/json"}, ...opts,
+                               body: opts.body ? JSON.stringify(opts.body) : undefined});
+  let data = {}; try { data = await r.json(); } catch {}
+  if (!r.ok) throw Object.assign(new Error(data.detail || ("Greška " + r.status)), {status:r.status});
+  return data;
+}
+const STATUS = {queued:"u redu", working:"pravi se", review:"čeka odobrenje", approved:"odobreno", rejected:"odbijeno", failed:"greška"};
+const STEP = {script:"piše scenarij", images:"pravi slike", voice:"snima glas", render:"montira"};
+let ME = null, OFFICE = null, TAB = "videi", timer = null;
+
+function loginView(msg="") {
+  $("#app").innerHTML = `<div class="center"><div class="card login">
+    <b style="font-size:20px">Studio</b><span class="mute">Prijavi se u svoju kancelariju</span>
+    <input id="u" placeholder="Korisničko ime" autocomplete="username">
+    <input id="p" type="password" placeholder="Lozinka" autocomplete="current-password">
+    <div class="err" id="e">${esc(msg)}</div><button id="go">Prijava</button></div></div>`;
+  const go = async () => { try { await api("/api/login", {method:"POST", body:{username:$("#u").value, password:$("#p").value}}); boot(); }
+                           catch (e) { $("#e").textContent = e.message; } };
+  $("#go").onclick = go; $("#p").onkeydown = e => e.key === "Enter" && go();
+}
+
+function inviteView(token) {
+  $("#app").innerHTML = `<div class="center"><div class="card login">
+    <b style="font-size:20px">Dobrodošao u Studio</b><span class="mute">Postavi svoju lozinku (bar 10 znakova).</span>
+    <input id="p1" type="password" placeholder="Nova lozinka" autocomplete="new-password">
+    <input id="p2" type="password" placeholder="Ponovi lozinku" autocomplete="new-password">
+    <div class="err" id="e"></div><button id="go">Sačuvaj i uđi</button></div></div>`;
+  $("#go").onclick = async () => {
+    if ($("#p1").value !== $("#p2").value) return $("#e").textContent = "Lozinke se ne poklapaju";
+    try { const r = await api("/api/invite", {method:"POST", body:{token, password:$("#p1").value}});
+          history.replaceState(null, "", "/"); alert("Tvoje korisničko ime je: " + r.username); boot(); }
+    catch (e) { $("#e").textContent = e.message; }
+  };
+}
+
+async function boot() {
+  const m = location.pathname.match(/^\/pozivnica\/(.+)$/);
+  if (m) return inviteView(m[1]);
+  try { ME = await api("/api/me"); } catch (e) { return loginView(); }
+  if (!ME.offices.length && !ME.user.is_admin) return loginView("Nemaš dodijeljenu kancelariju.");
+  OFFICE = OFFICE || (ME.offices[0] && ME.offices[0].id);
+  shell();
+}
+
+function shell() {
+  const opts = ME.offices.map(o => `<option value="${o.id}" ${o.id===OFFICE?"selected":""}>${esc(o.name)}</option>`).join("");
+  $("#app").innerHTML = `<header><b>🎬 Studio</b>
+      ${ME.offices.length > 1 ? `<select id="off">${opts}</select>` : `<span class="mute">${esc(ME.offices[0]?.name || "")}</span>`}
+      <span class="sp"></span><span class="mute">${esc(ME.user.username)}</span><button class="ghost" id="out">Odjava</button></header>
+    <main><div class="tabs">
+      <button data-t="videi">Videi</button><button data-t="podesavanja">Podešavanja kanala</button>
+      ${ME.user.is_admin ? `<button data-t="admin">Admin</button>` : ""}</div><div id="view"></div></main>`;
+  $("#out").onclick = async () => { await api("/api/logout", {method:"POST"}); loginView(); };
+  if ($("#off")) $("#off").onchange = e => { OFFICE = +e.target.value; render(); };
+  document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { TAB = b.dataset.t; render(); });
+  render();
+}
+
+async function render() {
+  clearTimeout(timer);
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === TAB));
+  if (TAB === "admin") return adminView();
+  if (!OFFICE) return $("#view").innerHTML = `<div class="card mute">Još nema kancelarija. Napravi prvu u tabu Admin.</div>`;
+  let s; try { s = await api(`/api/office/${OFFICE}`); } catch (e) { if (e.status === 401) return loginView(); throw e; }
+  if (TAB === "podesavanja") return settingsView(s);
+  videosView(s);
+  if (s.jobs.some(j => j.status === "queued" || j.status === "working")) timer = setTimeout(render, 8000);
+}
+
+function videosView(s) {
+  const jobs = s.jobs.map(j => {
+    const media = j.has_video ? `<video src="/media/${j.id}/video" poster="/media/${j.id}/thumb" controls preload="none" playsinline></video>`
+      : `<div>${j.status === "failed" ? "⚠️ " + esc(j.error || "") : (j.status === "working" ? "⏳ " + (STEP[j.step] || "radi") + "…" : "⏳ čeka u redu")}</div>`;
+    const yt = j.youtube || {};
+    const acts = [];
+    if (j.has_video) acts.push(`<a href="/media/${j.id}/video" download><button class="ghost">⬇ Skini</button></a>`);
+    if (j.status === "review") acts.push(`<button data-ok="${j.id}">Odobri</button><button class="ghost" data-no="${j.id}">Odbij</button>`);
+    if (j.status === "failed") acts.push(`<button class="ghost" data-retry="${j.id}">Ponovi</button>`);
+    return `<div class="job"><div class="media">${media}</div><div class="body">
+      <span class="st ${j.status}">${STATUS[j.status] || j.status} · #${j.id}</span>
+      <span class="t">${esc(yt.title || j.topic || "Novi video")}</span>
+      ${yt.description ? `<span class="mute" style="font-size:13px">${esc(yt.description)}</span>` : ""}
+      ${yt.tags && yt.tags.length ? `<span class="mute" style="font-size:12px">${esc(yt.tags.map(t => "#" + t.replace(/\s+/g, "")).join(" "))}</span>` : ""}
+      <div class="row" style="margin-top:auto">${acts.join("")}</div></div></div>`;
+  }).join("");
+  $("#view").innerHTML = `<div class="stats">
+      <span class="pill ${s.worker_online ? "on" : ""}">${s.worker_online ? "● Računar upaljen: slike besplatno" : "○ Računar ugašen: slike preko OpenAI-ja"}</span>
+      <span class="pill">OpenAI slike danas: ${s.openai_images_today}/${s.openai_images_limit}</span>
+      <span class="pill">U redu (sve kancelarije): ${s.queue}</span>
+      <span class="pill">Dnevno: ${s.office.videos_per_day} video</span>
+      ${s.office.telegram ? `<span class="pill on">Telegram povezan</span>` : `<button class="ghost" id="tg">Poveži Telegram</button>`}</div>
+    <div class="card row" style="margin-bottom:16px">
+      <input id="topic" placeholder="Tema (opcionalno) — npr. 'doorbell camera at 4am'. Prazno = agent bira sam." style="flex:1;min-width:240px">
+      <button id="mk">Napravi video</button></div>
+    <div class="grid">${jobs || `<div class="mute">Još nema videa.</div>`}</div>`;
+  $("#mk").onclick = async () => { try { await api(`/api/office/${OFFICE}/job`, {method:"POST", body:{topic:$("#topic").value}}); render(); } catch (e) { alert(e.message); } };
+  if ($("#tg")) $("#tg").onclick = async () => { try { const r = await api(`/api/office/${OFFICE}/telegram`, {method:"POST"}); window.open(r.url, "_blank"); } catch (e) { alert(e.message); } };
+  document.querySelectorAll("[data-ok],[data-no]").forEach(b => b.onclick = async () => {
+    await api(`/api/job/${b.dataset.ok || b.dataset.no}/decision`, {method:"POST", body:{ok: !!b.dataset.ok}}); render(); });
+  document.querySelectorAll("[data-retry]").forEach(b => b.onclick = async () => { await api(`/api/job/${b.dataset.retry}/retry`, {method:"POST"}); render(); });
+}
+
+function settingsView(s) {
+  $("#view").innerHTML = `<div class="card">
+    <div class="row" style="margin-bottom:14px">
+      <div><label>Videa dnevno (0–4)</label><input id="vpd" type="number" min="0" max="4" value="${s.office.videos_per_day}" style="width:90px"></div>
+      <div><label>Kanal aktivan</label><select id="act"><option value="1" ${s.office.active?"selected":""}>Da</option><option value="0" ${!s.office.active?"selected":""}>Ne (pauza)</option></select></div>
+    </div>
+    <label>Profil kanala: tema, pravila pisanja, glas (af_heart, bf_emma, am_michael…), stil slika, zvuk</label>
+    <textarea id="prof" spellcheck="false">${esc(s.office.profile_yaml)}</textarea>
+    <div class="row" style="margin-top:12px"><button id="save">Sačuvaj</button><span class="mute" id="msg"></span></div></div>`;
+  $("#save").onclick = async () => {
+    try { await api(`/api/office/${OFFICE}/settings`, {method:"POST", body:{videos_per_day:+$("#vpd").value, active:$("#act").value==="1", profile_yaml:$("#prof").value}});
+          $("#msg").textContent = "Sačuvano."; } catch (e) { $("#msg").textContent = e.message; } };
+}
+
+async function adminView() {
+  const users = await api("/api/admin/users");
+  const tpl = ME.templates.map(t => `<option>${t}</option>`).join("");
+  $("#view").innerHTML = `<div class="card" style="margin-bottom:16px"><b>Nova kancelarija</b>
+    <div class="row" style="margin-top:10px">
+      <input id="on" placeholder="Naziv kanala (npr. Creepy Confessions)">
+      <select id="ot">${tpl}</select>
+      <input id="ou" placeholder="korisničko ime vlasnika">
+      <button id="oc">Napravi</button></div>
+    <div id="inv" style="margin-top:12px"></div></div>
+    <div class="card"><b>Korisnici</b><div style="margin-top:10px">${users.map(u => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)">
+      <span style="min-width:140px">${esc(u.username)}${u.is_admin ? " (admin)" : ""}</span><span class="mute" style="flex:1">${esc(u.office || "—")} · ${u.active ? "aktivan" : "čeka pozivnicu"}</span>
+      <button class="ghost" data-inv="${esc(u.username)}">Nova pozivnica</button></div>`).join("")}</div></div>`;
+  const showInv = url => $("#inv").innerHTML = `<label>Pošalji ovaj link vlasniku (vrijedi 3 dana; na njemu postavlja svoju lozinku):</label><div class="copy">${esc(url)}</div>`;
+  $("#oc").onclick = async () => { try { const r = await api("/api/admin/office", {method:"POST", body:{name:$("#on").value, template:$("#ot").value, username:$("#ou").value}});
+    ME = await api("/api/me"); showInv(r.invite); } catch (e) { alert(e.message); } };
+  document.querySelectorAll("[data-inv]").forEach(b => b.onclick = async () => { const r = await api(`/api/admin/invite/${encodeURIComponent(b.dataset.inv)}`, {method:"POST"}); showInv(r.invite); });
+}
+boot();
+</script>
+</body>
+</html>

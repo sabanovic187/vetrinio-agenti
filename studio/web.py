@@ -1,0 +1,333 @@
+"""Kancelarije studija (web). Svaki korisnik vidi samo svoju kancelariju; admin vidi sve."""
+from __future__ import annotations
+
+import json
+import re
+import secrets
+import time
+from contextlib import asynccontextmanager
+
+import yaml
+from fastapi import Cookie, FastAPI, File, Header, HTTPException, Request, Response, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse
+from pydantic import BaseModel
+
+from . import auth, config, db, images, runner, tg
+
+_stop = None
+
+
+@asynccontextmanager
+async def lifespan(app):
+    global _stop
+    db.con()
+    if config.env("STUDIO_RUNNER", "1") == "1":
+        _stop = runner.start()
+    yield
+    if _stop:
+        _stop.set()
+
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+PAGE = (config.ROOT / "web.html").read_text(encoding="utf-8")
+
+
+@app.middleware("http")
+async def _headers(request: Request, call_next):
+    resp = await call_next(request)
+    resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Referrer-Policy"] = "same-origin"
+    return resp
+
+
+def _user(token: str | None) -> dict:
+    u = auth.user_from_session(token)
+    if not u:
+        raise HTTPException(401, "Prijavi se")
+    return u
+
+
+def _office_for(u: dict, office_id: int) -> dict:
+    if not u["is_admin"] and u["office_id"] != office_id:
+        raise HTTPException(403, "Nije tvoja kancelarija")
+    o = db.office(office_id)
+    if not o:
+        raise HTTPException(404, "Nema kancelarije")
+    return o
+
+
+def _job_for(u: dict, job_id: int) -> dict:
+    j = db.one("SELECT * FROM jobs WHERE id = ?", (job_id,))
+    if not j:
+        raise HTTPException(404, "Nema videa")
+    _office_for(u, j["office_id"])
+    return j
+
+
+@app.get("/", response_class=HTMLResponse)
+@app.get("/pozivnica/{tok}", response_class=HTMLResponse)
+def page(tok: str | None = None) -> str:
+    return PAGE
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"ok": True, "worker_online": images.worker_online()}
+
+
+class Login(BaseModel):
+    username: str
+    password: str
+
+
+@app.post("/api/login")
+def login(body: Login, request: Request, response: Response) -> dict:
+    ip = request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
+    if auth.too_many(ip):
+        raise HTTPException(429, "Previše pokušaja. Probaj za 15 minuta.")
+    u = db.one("SELECT * FROM users WHERE username = ?", (body.username.strip().lower(),))
+    if not u or not auth.check_pw(body.password, u["pass_hash"]):
+        auth.failed(ip)
+        time.sleep(0.8)
+        raise HTTPException(401, "Pogrešno korisničko ime ili lozinka")
+    secure = config.settings()["public_url"].startswith("https")
+    response.set_cookie(auth.COOKIE, auth.make_session(u["id"]), max_age=auth.SESSION_DAYS * 86400,
+                        httponly=True, secure=secure, samesite="strict")
+    return {"ok": True}
+
+
+@app.post("/api/logout")
+def logout(response: Response) -> dict:
+    response.delete_cookie(auth.COOKIE)
+    return {"ok": True}
+
+
+class Invite(BaseModel):
+    token: str
+    password: str
+
+
+@app.post("/api/invite")
+def accept_invite(body: Invite, response: Response) -> dict:
+    u = db.one("SELECT * FROM users WHERE invite_token = ? AND invite_expires > datetime('now')", (body.token,))
+    if not u:
+        raise HTTPException(400, "Pozivnica nije važeća ili je istekla")
+    if len(body.password) < 10:
+        raise HTTPException(400, "Lozinka mora imati bar 10 znakova")
+    db.ex("UPDATE users SET pass_hash = ?, invite_token = NULL, invite_expires = NULL WHERE id = ?",
+          (auth.hash_pw(body.password), u["id"]))
+    secure = config.settings()["public_url"].startswith("https")
+    response.set_cookie(auth.COOKIE, auth.make_session(u["id"]), max_age=auth.SESSION_DAYS * 86400,
+                        httponly=True, secure=secure, samesite="strict")
+    return {"ok": True, "username": u["username"]}
+
+
+@app.get("/api/me")
+def me(studio: str | None = Cookie(default=None)) -> dict:
+    u = _user(studio)
+    if u["is_admin"]:
+        offices = db.q("SELECT id, name, slug FROM offices ORDER BY id")
+    else:
+        offices = db.q("SELECT id, name, slug FROM offices WHERE id = ?", (u["office_id"],))
+    return {"user": u, "offices": offices, "templates": config.profile_templates()}
+
+
+def _job_out(j: dict) -> dict:
+    s = json.loads(j["script"]) if j["script"] else {}
+    return {"id": j["id"], "status": j["status"], "step": j["step"], "topic": j["topic"], "title": j["title"],
+            "error": j["error"], "created_at": j["created_at"], "updated_at": j["updated_at"],
+            "has_video": bool(j["video"]), "image_source": j["image_source"],
+            "youtube": s.get("youtube"), "title_card": s.get("title_card"), "sources": s.get("sources", [])}
+
+
+@app.get("/api/office/{office_id}")
+def office_state(office_id: int, studio: str | None = Cookie(default=None)) -> dict:
+    u = _user(studio)
+    o = _office_for(u, office_id)
+    jobs = db.q("SELECT * FROM jobs WHERE office_id = ? ORDER BY id DESC LIMIT 60", (office_id,))
+    import datetime as dt
+    return {
+        "office": {"id": o["id"], "name": o["name"], "slug": o["slug"], "videos_per_day": o["videos_per_day"],
+                   "telegram": bool(o["telegram_chat_id"]), "active": bool(o["active"]),
+                   "profile_yaml": yaml.safe_dump(o["profile"], allow_unicode=True, sort_keys=False, width=110)},
+        "jobs": [_job_out(j) for j in jobs],
+        "queue": db.one("SELECT count(*) AS n FROM jobs WHERE status IN ('queued','working')")["n"],
+        "worker_online": images.worker_online(),
+        "openai_images_today": db.kv_get(f"openai_images:{dt.date.today().isoformat()}", 0),
+        "openai_images_limit": config.settings()["max_openai_images_per_day"],
+    }
+
+
+class NewJob(BaseModel):
+    topic: str | None = None
+
+
+@app.post("/api/office/{office_id}/job")
+def new_job(office_id: int, body: NewJob, studio: str | None = Cookie(default=None)) -> dict:
+    u = _user(studio)
+    _office_for(u, office_id)
+    waiting = db.one("SELECT count(*) AS n FROM jobs WHERE office_id = ? AND status = 'queued'", (office_id,))["n"]
+    if waiting >= 5:
+        raise HTTPException(429, "Već imaš 5 videa u redu. Sačekaj da se naprave.")
+    topic = (body.topic or "").strip()[:300] or None
+    jid = db.ex("INSERT INTO jobs(office_id, topic) VALUES (?, ?)", (office_id, topic))
+    return {"id": jid}
+
+
+class Decision(BaseModel):
+    ok: bool
+
+
+@app.post("/api/job/{job_id}/decision")
+def decide(job_id: int, body: Decision, studio: str | None = Cookie(default=None)) -> dict:
+    u = _user(studio)
+    j = _job_for(u, job_id)
+    if j["status"] not in ("review", "approved", "rejected"):
+        raise HTTPException(400, "Video još nije gotov")
+    db.set_job(job_id, status="approved" if body.ok else "rejected")
+    return {"ok": True}
+
+
+@app.post("/api/job/{job_id}/retry")
+def retry(job_id: int, studio: str | None = Cookie(default=None)) -> dict:
+    u = _user(studio)
+    j = _job_for(u, job_id)
+    if j["status"] != "failed":
+        raise HTTPException(400, "Samo neuspjeli video se može ponoviti")
+    db.set_job(job_id, status="queued", error=None, step=None)
+    return {"ok": True}
+
+
+@app.get("/media/{job_id}/{kind}")
+def media(job_id: int, kind: str, studio: str | None = Cookie(default=None)):
+    u = _user(studio)
+    j = _job_for(u, job_id)
+    path = {"video": j["video"], "thumb": j["thumb"]}.get(kind)
+    if not path:
+        raise HTTPException(404, "Nema fajla")
+    name = re.sub(r"[^A-Za-z0-9 _-]", "", (j["title"] or f"short {job_id}"))[:60].strip() or f"short {job_id}"
+    if kind == "video":
+        return FileResponse(path, media_type="video/mp4", filename=f"{name}.mp4")
+    return FileResponse(path, media_type="image/jpeg")
+
+
+class Settings(BaseModel):
+    videos_per_day: int
+    profile_yaml: str
+    active: bool = True
+
+
+@app.post("/api/office/{office_id}/settings")
+def save_settings(office_id: int, body: Settings, studio: str | None = Cookie(default=None)) -> dict:
+    u = _user(studio)
+    _office_for(u, office_id)
+    try:
+        prof = yaml.safe_load(body.profile_yaml)
+        assert isinstance(prof, dict) and prof.get("format") and prof.get("image_style")
+    except Exception:  # noqa: BLE001
+        raise HTTPException(400, "Profil nije ispravan YAML (mora imati bar 'format' i 'image_style')")
+    vpd = min(max(int(body.videos_per_day), 0), 4)
+    db.ex("UPDATE offices SET profile = ?, videos_per_day = ?, active = ? WHERE id = ?",
+          (json.dumps(prof, ensure_ascii=False), vpd, int(body.active), office_id))
+    return {"ok": True}
+
+
+@app.post("/api/office/{office_id}/telegram")
+def telegram_link(office_id: int, studio: str | None = Cookie(default=None)) -> dict:
+    u = _user(studio)
+    _office_for(u, office_id)
+    code = secrets.token_urlsafe(9)
+    db.ex("UPDATE offices SET telegram_code = ? WHERE id = ?", (code, office_id))
+    bot = tg.api("getMe").get("username")
+    if not bot:
+        raise HTTPException(503, "Telegram bot studija nije podešen")
+    return {"url": f"https://t.me/{bot}?start={code}"}
+
+
+# --- admin ---------------------------------------------------------------------------
+
+def _admin(token: str | None) -> dict:
+    u = _user(token)
+    if not u["is_admin"]:
+        raise HTTPException(403, "Samo admin")
+    return u
+
+
+class NewOffice(BaseModel):
+    name: str
+    template: str
+    username: str
+
+
+@app.post("/api/admin/office")
+def admin_new_office(body: NewOffice, studio: str | None = Cookie(default=None)) -> dict:
+    _admin(studio)
+    if body.template not in config.profile_templates():
+        raise HTTPException(400, "Nepoznat šablon")
+    uname = re.sub(r"[^a-z0-9_.-]", "", body.username.strip().lower())
+    if not uname or db.one("SELECT 1 FROM users WHERE username = ?", (uname,)):
+        raise HTTPException(400, "Korisničko ime je prazno ili zauzeto")
+    slug = re.sub(r"[^a-z0-9]+", "-", body.name.lower()).strip("-") or f"k{secrets.token_hex(3)}"
+    if db.one("SELECT 1 FROM offices WHERE slug = ?", (slug,)):
+        slug += "-" + secrets.token_hex(2)
+    prof = config.profile_template(body.template)
+    oid = db.ex("INSERT INTO offices(slug, name, profile) VALUES (?, ?, ?)",
+                (slug, body.name.strip()[:60], json.dumps(prof, ensure_ascii=False)))
+    uid = db.ex("INSERT INTO users(username, office_id) VALUES (?, ?)", (uname, oid))
+    return {"office_id": oid, "invite": auth.new_invite(uid)}
+
+
+@app.post("/api/admin/invite/{username}")
+def admin_reinvite(username: str, studio: str | None = Cookie(default=None)) -> dict:
+    _admin(studio)
+    u = db.one("SELECT id FROM users WHERE username = ?", (username,))
+    if not u:
+        raise HTTPException(404, "Nema korisnika")
+    return {"invite": auth.new_invite(u["id"])}
+
+
+@app.get("/api/admin/users")
+def admin_users(studio: str | None = Cookie(default=None)) -> list[dict]:
+    _admin(studio)
+    return db.q("SELECT u.username, u.is_admin, u.pass_hash IS NOT NULL AS active, o.name AS office "
+                "FROM users u LEFT JOIN offices o ON o.id = u.office_id ORDER BY u.id")
+
+
+# --- radnik na tvom računaru (slike) -------------------------------------------------
+
+def _worker(token: str | None) -> None:
+    good = config.env("STUDIO_WORKER_TOKEN")
+    if not good or not token or not secrets.compare_digest(token, good):
+        raise HTTPException(401, "Neovlašteno")
+    db.kv_set("worker_seen", time.time())
+
+
+@app.get("/api/worker/task")
+def worker_task(x_worker_token: str | None = Header(default=None)) -> dict:
+    _worker(x_worker_token)
+    # zadatak koji je radnik uzeo a nije vratio 5 min vraćamo u red
+    db.ex("UPDATE image_tasks SET status = 'pending' WHERE status = 'taken' AND taken_at < datetime('now', '-5 minutes')")
+    t = db.one("SELECT id, prompt FROM image_tasks WHERE status = 'pending' ORDER BY id LIMIT 1")
+    if not t:
+        return {}
+    db.ex("UPDATE image_tasks SET status = 'taken', taken_at = datetime('now') WHERE id = ?", (t["id"],))
+    return {"id": t["id"], "prompt": t["prompt"], "width": 832, "height": 1472}
+
+
+@app.post("/api/worker/task/{task_id}")
+async def worker_done(task_id: int, image: UploadFile = File(...), x_worker_token: str | None = Header(default=None)) -> dict:
+    _worker(x_worker_token)
+    t = db.one("SELECT t.*, o.slug FROM image_tasks t JOIN jobs j ON j.id = t.job_id JOIN offices o ON o.id = j.office_id "
+               "WHERE t.id = ?", (task_id,))
+    if not t or t["status"] not in ("taken", "pending"):
+        raise HTTPException(404, "Nema zadatka")
+    raw = await image.read()
+    if len(raw) > 25_000_000 or not raw[:8].startswith((b"\x89PNG", b"\xff\xd8")):
+        raise HTTPException(400, "Nije slika")
+    folder = config.MEDIA / t["slug"] / f"{t['job_id']:05d}"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"scene_{t['idx']:02d}.png"
+    path.write_bytes(raw)
+    db.ex("UPDATE image_tasks SET status = 'done', path = ? WHERE id = ?", (str(path), task_id))
+    return {"ok": True}

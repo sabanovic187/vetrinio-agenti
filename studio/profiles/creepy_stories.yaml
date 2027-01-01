@@ -1,0 +1,43 @@
+name: Creepy Stories
+language: en
+format: |
+  Vertical YouTube Short, 40-55 seconds. First-person "confession" horror story in the style of
+  viral Reddit-type creepy confessions. Opens with a title card that asks the viewer a question,
+  then one narrator tells ONE short story that ends on a twist that makes the video loop.
+title_card: |
+  A question addressed to the viewer, 10-18 words, in the pattern
+  "What did you see/hear/find ... that made you ...?" or "What happened ... after which you ...?".
+  It must be specific (a place or object: baby monitor, doorbell camera, attic, night shift, hotel room,
+  elevator, group chat, old voicemail, rental apartment, grandma's house ...).
+story_rules:
+  - Fully ORIGINAL story. Never copy or retell an existing Reddit post, creepypasta, film or TV plot.
+  - First person, past tense, calm and matter-of-fact voice. Short sentences. 105-135 words total.
+  - One clear creepy concept, concrete details (exact times like 3:12, objects, sounds), escalating.
+  - Fiction. Never name real people, real addresses or real crimes. No gore, no violence shown, no self-harm.
+  - If a child appears, the child is never harmed; the horror is implied, not graphic.
+  - The last line is the twist and should lead back into the first scene so the video loops.
+  - No "like and subscribe" or any call to action inside the story.
+voice: af_heart
+voice_speed: 0.88
+scenes: 7                      # broj slika (naslovna + priča)
+image_style: |
+  dark moody cartoon illustration, flat cel shading, muted midnight blues and sickly greens,
+  soft film grain, cinematic lighting from a single light source, eerie but not gory,
+  vertical composition, no text, no letters, no watermark
+sound:
+  ambience: drone              # tihi dron u pozadini
+  static_on_keywords: [crackled, static, glitch, buzzed, froze, flickered]
+youtube:
+  description_footer: "Original fictional story. Sound on. 🎧 #scarystories #creepy #horrorstories #shorts"
+  made_for_kids: false
+topics_seed:
+  - baby monitor at night
+  - doorbell camera footage
+  - a voicemail from a number that no longer exists
+  - the neighbor who waves from an empty apartment
+  - night shift at a hotel reception
+  - rental apartment with a locked closet
+  - grandma's house and the extra chair at dinner
+  - the elevator that stops on a floor that isn't there
+  - group chat message from someone who left the group years ago
+  - security camera in the baby's room
