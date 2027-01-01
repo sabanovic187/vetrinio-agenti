@@ -9,9 +9,12 @@ from . import config, db, images, render, tg, voice, writer
 
 def recent_topics(office_id: int) -> list[str]:
     """Teme ovog kanala + zadnje teme ostalih kanala u studiju (da se kanali ne preklapaju)."""
-    rows = db.q("SELECT title, script FROM jobs WHERE office_id = ? AND script IS NOT NULL "
+    rows = db.q("SELECT title, script FROM jobs WHERE office_id = ? AND script IS NOT NULL AND origin IS NULL "
                 "ORDER BY id DESC LIMIT 40", (office_id,))
-    rows += db.q("SELECT title, script FROM jobs WHERE office_id != ? AND script IS NOT NULL "
+    # uvezeni videi idu posebno, da ne istisnu teme koje je studio već potrošio
+    rows += db.q("SELECT title, script FROM jobs WHERE office_id = ? AND script IS NOT NULL AND origin IS NOT NULL "
+                 "ORDER BY id DESC LIMIT 60", (office_id,))
+    rows += db.q("SELECT title, script FROM jobs WHERE office_id != ? AND script IS NOT NULL AND origin IS NULL "
                  "ORDER BY id DESC LIMIT 40", (office_id,))
     out = []
     for r in rows:

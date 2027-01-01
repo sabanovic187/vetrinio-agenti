@@ -1,14 +1,16 @@
 """Kancelarije studija (web). Svaki korisnik vidi samo svoju kancelariju; admin vidi sve."""
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
 import secrets
+import shutil
 import time
 from contextlib import asynccontextmanager
 
 import yaml
-from fastapi import Cookie, FastAPI, File, Header, HTTPException, Request, Response, UploadFile
+from fastapi import Cookie, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
@@ -197,7 +199,7 @@ def _job_out(j: dict) -> dict:
     s = json.loads(j["script"]) if j["script"] else {}
     return {"id": j["id"], "status": j["status"], "step": j["step"], "topic": j["topic"], "title": j["title"],
             "error": j["error"], "created_at": j["created_at"], "updated_at": j["updated_at"],
-            "has_video": bool(j["video"]), "image_source": j["image_source"],
+            "has_video": bool(j["video"]), "origin": j["origin"], "planned": j["planned"], "image_source": j["image_source"],
             "voice": s.get("voice") if isinstance(s.get("voice"), str) else None, "youtube": s.get("youtube"), "title_card": s.get("title_card"), "sources": s.get("sources", []),
             "lines": [l.get("say", "") for l in s.get("lines", [])]}
 
@@ -206,8 +208,7 @@ def _job_out(j: dict) -> dict:
 def office_state(office_id: int, studio: str | None = Cookie(default=None)) -> dict:
     u = _user(studio)
     o = _office_for(u, office_id)
-    jobs = db.q("SELECT * FROM jobs WHERE office_id = ? ORDER BY id DESC LIMIT 60", (office_id,))
-    import datetime as dt
+    jobs = db.q("SELECT * FROM jobs WHERE office_id = ? ORDER BY id DESC LIMIT 250", (office_id,))
     return {
         "office": {"id": o["id"], "name": o["name"], "slug": o["slug"], "videos_per_day": o["videos_per_day"],
                    "telegram": bool(o["telegram_chat_id"]), "active": bool(o["active"]),
@@ -236,6 +237,49 @@ def new_job(office_id: int, body: NewJob, studio: str | None = Cookie(default=No
     return {"id": jid}
 
 
+@app.post("/api/office/{office_id}/import")
+def import_video(office_id: int, video: UploadFile = File(...), thumb: UploadFile = File(...), meta: str = Form(...),
+                 studio: str | None = Cookie(default=None)) -> dict:
+    """Gotov video napravljen na računaru: ide na odobrenje kao i svaki drugi, s oznakom i planiranim datumom."""
+    o = _office_for(_user(studio), office_id)
+    try:
+        m = json.loads(meta)
+        title, topic = str(m["title"]).strip()[:100], str(m["topic"]).strip()[:300]
+        planned = dt.datetime.fromisoformat(str(m["planned"])).strftime("%Y-%m-%d %H:%M")
+        script = {"topic": topic, "title_card": str(m.get("title_card") or ""), "voice": str(m.get("voice") or ""),
+                  "lines": [{"say": str(x)[:400]} for x in m.get("lines") or []][:60],
+                  "youtube": {"title": title, "description": str(m.get("description") or "")[:3000],
+                              "tags": [str(t)[:60] for t in m.get("tags") or []][:30]}}
+        assert title and topic
+    except (ValueError, KeyError, TypeError, AssertionError):
+        raise HTTPException(400, "Podaci o videu nisu ispravni")
+    old = db.one("SELECT id FROM jobs WHERE office_id = ? AND origin = 'racunar' AND status NOT IN ('failed', 'rejected') AND topic = ?", (office_id, topic))
+    if old:
+        raise HTTPException(409, f"Ovaj video je već u studiju (#{old['id']})")
+    pic = thumb.file.read(5_000_001)
+    if len(pic) > 5_000_000 or not pic.startswith(b"\xff\xd8"):
+        raise HTTPException(400, "Sličica mora biti JPG do 5 MB")
+    if b"ftyp" not in video.file.read(12) or (video.size or 0) > 95_000_000:
+        raise HTTPException(400, "Video mora biti MP4 do 95 MB")
+    video.file.seek(0)
+    if shutil.disk_usage(config.MEDIA).free < 3_000_000_000:
+        raise HTTPException(507, "Na serveru nema dovoljno mjesta")
+    jid = db.ex("INSERT INTO jobs(office_id, status, topic, title, script, origin, planned, image_source) VALUES (?, 'working', ?, ?, ?, 'racunar', ?, 'racunar')",
+                (office_id, topic, title, json.dumps(script, ensure_ascii=False), planned))
+    folder = config.MEDIA / o["slug"] / f"{jid:05d}"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        with open(folder / "short.mp4", "wb") as f:
+            shutil.copyfileobj(video.file, f, 1 << 20)
+        (folder / "thumb.jpg").write_bytes(pic)
+    except OSError:
+        db.ex("DELETE FROM jobs WHERE id = ?", (jid,))
+        shutil.rmtree(folder, ignore_errors=True)
+        raise HTTPException(500, "Video nije sačuvan")
+    db.set_job(jid, status="review", video=str(folder / "short.mp4"), thumb=str(folder / "thumb.jpg"))
+    return {"id": jid}
+
+
 class Decision(BaseModel):
     ok: bool
 
@@ -254,7 +298,7 @@ def decide(job_id: int, body: Decision, studio: str | None = Cookie(default=None
 def retry(job_id: int, studio: str | None = Cookie(default=None)) -> dict:
     u = _user(studio)
     j = _job_for(u, job_id)
-    if j["status"] != "failed":
+    if j["status"] != "failed" or j["origin"]:
         raise HTTPException(400, "Samo neuspjeli video se može ponoviti")
     db.set_job(job_id, status="queued", error=None, step=None)
     return {"ok": True}

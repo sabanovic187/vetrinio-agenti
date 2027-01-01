@@ -388,3 +388,47 @@ def test_polish(monkeypatch):
     assert out["youtube"]["title"] == "What if gravity switched off for 5 seconds?"
     assert "x" * 120 not in out["youtube"]["title_options"]
     assert "<" not in out["youtube"]["description"] and out["youtube"]["description"].count("#") == 5
+
+
+def test_import_from_computer(setup, monkeypatch):
+    from studio import pipeline, runner
+    admin, ana, bane, o1, o2 = setup
+    meta = {"title": "Lokalni video", "topic": "lokalna tema", "planned": "2027-01-05T18:00", "tags": ["a"], "lines": ["Why?"]}
+    mp4, jpg = b"\x00\x00\x00\x18ftypmp42" + b"0" * 50, b"\xff\xd8\xff" + b"0" * 20
+
+    def send(c, office, m=meta, video=mp4):
+        return c.post(f"/api/office/{office}/import", data={"meta": json.dumps(m)},
+                      files={"video": ("a.mp4", video, "video/mp4"), "thumb": ("a.jpg", jpg, "image/jpeg")})
+    assert send(TestClient(app), o1).status_code == 401
+    assert send(bane, o1).status_code == 403
+    assert send(ana, o1, {"title": "x"}).status_code == 400
+    assert send(ana, o1, video=b"nije video nego nesto drugo").status_code == 400
+    before = len(ana.get(f"/api/office/{o1}").json()["jobs"])
+    jid = send(ana, o1).json()["id"]
+    assert send(ana, o1).status_code == 409                       # isti video ne može dvaput
+    j = next(x for x in ana.get(f"/api/office/{o1}").json()["jobs"] if x["id"] == jid)
+    assert len(ana.get(f"/api/office/{o1}").json()["jobs"]) == before + 1
+    assert (j["status"], j["origin"], j["planned"]) == ("review", "racunar", "2027-01-05 18:00")
+    assert ana.get(f"/media/{jid}/video").content == mp4 and bane.get(f"/media/{jid}/video").status_code == 403
+    assert "lokalna tema" in pipeline.recent_topics(o1)
+    # uvezeni video ne oduzima studiju njegove dnevne videe
+    db.ex("UPDATE jobs SET created_at = datetime('now', '-3 days') WHERE office_id = ? AND origin IS NULL", (o1,))
+    db.ex("UPDATE offices SET videos_per_day = 2 WHERE id = ?", (o1,))
+    db.kv_set("scheduled_day", None)
+    monkeypatch.setattr(runner, "START_HOUR", 0)
+    n = db.one("SELECT count(*) AS n FROM jobs WHERE office_id = ? AND origin IS NULL", (o1,))["n"]
+    runner.schedule_daily()
+    assert db.one("SELECT count(*) AS n FROM jobs WHERE office_id = ? AND origin IS NULL", (o1,))["n"] == n + 2
+
+
+def test_old_database_gets_new_columns(tmp_path, monkeypatch):
+    import sqlite3
+    from studio import config
+    p = tmp_path / "stara.db"
+    c = sqlite3.connect(p)
+    c.executescript("CREATE TABLE offices(id INTEGER PRIMARY KEY); CREATE TABLE jobs(id INTEGER PRIMARY KEY, office_id INTEGER, status TEXT, topic TEXT); INSERT INTO jobs VALUES (7, 1, 'review', 't');")
+    c.commit(); c.close()
+    monkeypatch.setattr(config, "DB_PATH", p)
+    monkeypatch.setattr(db, "_con", None)
+    assert db.one("SELECT id, origin, planned FROM jobs") == {"id": 7, "origin": None, "planned": None}
+    db._con.close()

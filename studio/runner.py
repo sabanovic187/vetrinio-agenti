@@ -17,7 +17,7 @@ def schedule_daily() -> None:
     if dt.datetime.now().hour < START_HOUR or db.kv_get("scheduled_day") == today:
         return
     for o in db.q("SELECT id, videos_per_day FROM offices WHERE active = 1"):
-        have = db.one("SELECT count(*) AS n FROM jobs WHERE office_id = ? AND date(created_at) = date('now')", (o["id"],))["n"]
+        have = db.one("SELECT count(*) AS n FROM jobs WHERE office_id = ? AND origin IS NULL AND date(created_at) = date('now')", (o["id"],))["n"]
         for _ in range(max(0, o["videos_per_day"] - have)):
             db.ex("INSERT INTO jobs(office_id) VALUES (?)", (o["id"],))
     db.kv_set("scheduled_day", today)
@@ -67,6 +67,7 @@ def handle_updates() -> None:
 
 def loop(stop: threading.Event) -> None:
     # posao koji je bio u toku kad je server restartovan vraćamo u red
+    db.ex("UPDATE jobs SET status = 'failed', error = 'Prenos videa je prekinut' WHERE status = 'working' AND origin IS NOT NULL")
     db.ex("UPDATE jobs SET status = 'queued', step = NULL WHERE status = 'working'")
     while not stop.is_set():
         try:

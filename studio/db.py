@@ -78,6 +78,11 @@ def con() -> sqlite3.Connection:
     if _con is None:
         _con = connect()
         _con.executescript(SCHEMA)
+        have = {r["name"] for r in _con.execute("PRAGMA table_info(jobs)")}
+        for col in ("origin", "planned"):       # origin 'racunar' = video napravljen van studija; planned = planirana objava
+            if col not in have:
+                _con.execute(f"ALTER TABLE jobs ADD COLUMN {col} TEXT")
+        _con.commit()
     return _con
 
 
