@@ -5,7 +5,10 @@ set -e
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$DIR"
 if [ "$1" = "install" ]; then
-  ( crontab -l 2>/dev/null | grep -v auto_deploy.sh ; echo "*/5 * * * * bash $DIR/scripts/auto_deploy.sh >> /var/log/vetrinio-deploy.log 2>&1" ) | crontab -
+  command -v crontab >/dev/null || apt-get install -y cron
+  systemctl enable --now cron >/dev/null 2>&1 || true
+  { crontab -l 2>/dev/null | grep -v auto_deploy.sh || true; echo "*/5 * * * * bash $DIR/scripts/auto_deploy.sh >> /var/log/vetrinio-deploy.log 2>&1"; } | crontab -
+  crontab -l | grep -q auto_deploy.sh || { echo "GREŠKA: cron zapis nije upisan"; exit 1; }
   echo "Auto-deploy uključen (provjera svakih 5 min). Log: /var/log/vetrinio-deploy.log"
   exec bash "$0"
 fi
