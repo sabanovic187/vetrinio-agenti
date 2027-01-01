@@ -321,6 +321,7 @@ class Settings(BaseModel):
     videos_per_day: int
     profile_yaml: str
     active: bool = True
+    name: str | None = None
 
 
 @app.post("/api/office/{office_id}/settings")
@@ -335,6 +336,9 @@ def save_settings(office_id: int, body: Settings, studio: str | None = Cookie(de
     vpd = min(max(int(body.videos_per_day), 0), 4)
     db.ex("UPDATE offices SET profile = ?, videos_per_day = ?, active = ? WHERE id = ?",
           (json.dumps(prof, ensure_ascii=False), vpd, int(body.active), office_id))
+    name = (body.name or "").strip()[:60]
+    if name:      # slug (folder na disku) ostaje isti
+        db.ex("UPDATE offices SET name = ? WHERE id = ?", (name, office_id))
     return {"ok": True}
 
 

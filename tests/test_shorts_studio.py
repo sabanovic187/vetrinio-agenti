@@ -460,3 +460,14 @@ def test_stall_inside_a_sentence_is_shortened():
     x = np.concatenate([tone(.5), np.zeros(int(.5 * sr), dtype="float32"), tone(.5)])
     y, ws = actor.space(x, sr, [["the", .1, .5], ["door", 1., 1.5]], [0, 0])
     assert abs(len(y) / sr - 1.14) < .03 and abs(ws[1][1] - .61) < .05
+
+
+def test_rename_office(setup):
+    _, ana, bane, o1, _ = setup
+    o = ana.get(f"/api/office/{o1}").json()["office"]
+    body = {"videos_per_day": o["videos_per_day"], "profile_yaml": o["profile_yaml"]}
+    assert bane.post(f"/api/office/{o1}/settings", json={**body, "name": "Tudje"}).status_code == 403
+    assert ana.post(f"/api/office/{o1}/settings", json={**body, "name": " Novo ime "}).status_code == 200
+    assert ana.post(f"/api/office/{o1}/settings", json=body).status_code == 200      # bez imena se ne mijenja
+    n = ana.get(f"/api/office/{o1}").json()["office"]
+    assert (n["name"], n["slug"]) == ("Novo ime", o["slug"])
