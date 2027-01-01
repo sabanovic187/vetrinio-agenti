@@ -207,8 +207,8 @@ def test_chuck_writer_flow(monkeypatch):
         calls.append("write"); return {"scripts": [copy.deepcopy(script)]} if '"scripts"' in user else copy.deepcopy(script)
     monkeypatch.setattr(openai_api, "chat_json", chat)
     monkeypatch.setattr(openai_api, "web_json", lambda *a, **k: {"errors": [], "sources": [{"title": "NASA", "url": "https://nasa.gov"}]})
-    s = cw.write({"topics_seed": []}, ["old topic"], None)
-    assert calls == ["write", "critic", "viewer", "write", "viewer", "critic", "direct", "direct"]
+    s = cw.write({"topics_seed": []}, [e["topic"] for e in cw.READY], None)     # zaliha potrošena
+    assert calls == ["ideas", "write", "critic", "viewer", "write", "viewer", "critic", "direct", "direct"]
     assert s["score"] == 9 and s["sources"] and s["youtube"]["title"] == g["title"]
     json.dumps(s)
     assert cw.review(s, "x.jpg", {}) is None
@@ -242,15 +242,28 @@ def test_chuck_writer_refuses_script_nobody_understands(monkeypatch):
             return {"scores": [9, 9] if "SCRIPT 1:" in user else [9], "best": 0, "notes": []}
         if system == cw.VIEWER:
             return {"lines": [{"i": i, "clear": True, "follows": True} for i in range(len(g["lines"]))], "ideas": 6, "one_story": False}
+        if '"ideas": [' in user:
+            return {"ideas": [{"question": "q?"}]}
         return {"scripts": [copy.deepcopy(script)]} if '"scripts"' in user else copy.deepcopy(script)
     monkeypatch.setattr(openai_api, "chat_json", chat)
     with pytest.raises(ValueError, match="jasan"):
         cw.write_script({}, [], None)
 
 
-def test_chuck_idea_bank():
-    from studio import chuck_writer as cw
-    from studio.chuck_ideas import IDEAS
-    assert len({i[0] for i in IDEAS}) == len(IDEAS) >= 18
-    assert {x["topic"] for x in cw.bank([i[0] for i in IDEAS[:-2]])} == {i[0] for i in IDEAS[-2:]}
-    assert len(cw.bank([])) == 3
+def test_chuck_ready_scripts(monkeypatch):
+    """Svaki gotov scenarij prolazi pravila, a server ih troši redom i bez ponavljanja."""
+    from studio import chuck_writer as cw, chuck_examples as ce, openai_api
+    bad = []
+    for e in cw.READY:
+        try:
+            cw.check_script(e)
+        except ValueError as x:
+            bad.append(f"{e['topic']}: {x}")
+    assert not bad, "\n".join(bad)
+    assert len({e["topic"] for e in cw.READY}) == len(cw.READY) == 20
+    def no_ai(*a, **k):
+        raise AssertionError("gotova epizoda s režijom ne smije zvati AI")
+    monkeypatch.setattr(openai_api, "chat_json", no_ai)
+    s = cw.write({}, [], None)
+    assert s["topic"] == ce.JUMP["topic"] and s["reviewed"] and s["direction"]["shots"]
+    assert cw.write({}, [s["topic"], cw.READY[1]["topic"]], None)["topic"] == ce.HOLE["topic"]

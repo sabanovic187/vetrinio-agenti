@@ -1,16 +1,17 @@
 """Pisac za Chuck Goes First. Cilj: nijedan dosadan scenarij.
-1) tri ideje iz banke (ili nove)  2) kompletan scenarij za svaku  3) strogi kritičar boduje
+0) prvo ide zaliha gotovih, ručno napisanih scenarija (chuck_ideas); ostalo važi kad se zaliha potroši ili je zadana tema
+1) ideje  2) kompletan scenarij za svaku  3) strogi kritičar boduje
 4) "svježi gledalac" čita prvi put: razumije li svaku rečenicu i slijedi li iz prethodne; ako ne, prerada
 5) provjera činjenica na internetu  6) režija (kadrovi) i pregled sličica."""
 from __future__ import annotations
 
+import copy
 import json
-import random
 import re
 
 from . import animate, openai_api
-from .chuck_examples import ALL, GRAVITY, HOLE
-from .chuck_ideas import IDEAS
+from .chuck_examples import GRAVITY, HOLE
+from .chuck_ideas import READY, next_ready
 
 MODEL = "gpt-5.5"
 PASS = 8.0
@@ -44,7 +45,7 @@ BORING, forbidden: "gravity is X times stronger so you weigh Y" as the main idea
 RULES: science correct and checkable, estimates said as "about". If the situation needs a pretence (no air, a suit), say it in a few words. No blood, injuries or death: stop right BEFORE the impact, Chuck is fine next episode. Nothing a viewer could try at home. No real people, brands, politics, war, tragedies, disasters with victims. No em dashes."""
 
 SHOW_EXAMPLES = "EPISODES THE AUDIENCE LOVED (learn the rhythm, never reuse the topics or jokes):\n" + "\n\n".join(
-    f"{e['title']}\n" + "\n".join(l["say"] for l in e["lines"]) for e in ALL)
+    f"{e['title']}\n" + "\n".join(l["say"] for l in e["lines"]) for e in [GRAVITY] + READY[:12])
 
 SCRIPT_FORMAT = """JSON object: {"topic": "short name of the idea", "title": "YouTube title, a question, max 60 characters, does not give away the answer",
  "lines": [{"say": "spoken sentence(s), 2-17 words, numbers written as words", "gap": 0.25}],
@@ -122,13 +123,6 @@ JSON: {{"ideas": [{{"question": "", "expect": "", "truth": "", "decision": "", "
     return sorted(xs, key=lambda i: float(i.get("surprise") or 0) * 1.5 + float(i.get("story") or 0) - float(i.get("swipe") or 50) / 10, reverse=True)[:3]
 
 
-def bank(recent) -> list[dict]:
-    """Tri nasumične ideje iz banke koje kanal još nije imao."""
-    used = " | ".join(recent).lower()
-    free = [i for i in IDEAS if i[0].lower() not in used and i[1].lower() not in used]
-    return [dict(zip(("topic", "question", "story", "places"), i)) for i in random.sample(free, min(3, len(free)))]
-
-
 CRITIC = """You are the toughest editor of YouTube Shorts. You have seen a thousand "what if" videos and you are bored. You did not write this and owe the writer nothing.
 Read it as a viewer with a thumb on the screen. For every line decide: stay, or swipe. Most first drafts deserve 5 or 6. 8.5 means you would send it to a friend. 10 almost never happens.
 Judge: hook (do I NEED the answer?), surprise (was my guess wrong?), story (one decision, three stages, each worse, cause and effect), funny (did a line actually make you smile? quote it), ending (is the last beat the best one?), clarity (understood on first listen). A script that jumps between unrelated things gets at most 5, however funny or clever the lines are."""
@@ -198,9 +192,7 @@ def write_script(prof, recent, topic) -> dict:
 
 def _round(prof, recent, topic) -> tuple[dict | None, str]:
     sys_ = f"{SHOW}\n\n{SHOW_EXAMPLES}"
-    picks = [] if topic else bank(recent)
-    if len(picks) < 3:
-        picks = (picks + ideas(prof, recent, topic))[:3]
+    picks = ideas(prof, recent, topic)
 
     def three(r):
         out, errs = [], []
@@ -212,7 +204,7 @@ def _round(prof, recent, topic) -> tuple[dict | None, str]:
         if not out:
             raise ValueError(" | ".join(errs) or "no scripts")
         return out
-    scripts = _fixed(sys_, f"""Write one complete script for EACH of these ideas. "story" is only an outline: tell it in your own simple words, and drop any step that does not grow out of the step before it. Keep the surprise and the ending. Copy "topic" unchanged into your script.
+    scripts = _fixed(sys_, f"""Write one complete script for EACH of these ideas. "story" is only an outline: tell it in your own simple words, and drop any step that does not grow out of the step before it. Keep the surprise and the ending. Every line in natural, grammatical English with all its little words (a, the, he, it).
 {json.dumps(picks, ensure_ascii=False, indent=1)}
 JSON: {{"scripts": [script, script, script]}}, every script in this format:\n{SCRIPT_FORMAT}""", prof, three)
     c = critique(scripts, prof)
@@ -226,7 +218,7 @@ JSON: {{"scripts": [script, script, script]}}, every script in this format:\n{SC
         new = _fixed(sys_, f"""This script is not good enough for the channel yet.
 {json.dumps(best, ensure_ascii=False)}
 {chr(10).join(orders)}
-Keep what is funny ({notes.get('funniest')}) only if it belongs to the story. Keep "topic" unchanged. Return the whole script in this format:\n{SCRIPT_FORMAT}""", prof, check_script)
+Keep what is funny ({notes.get('funniest')}) only if it belongs to the story. Return the whole script in this format:\n{SCRIPT_FORMAT}""", prof, check_script)
         lost = first_listen(new, prof)
         n = critique([best, new], prof)
         if len(lost) < len(unclear) or (len(lost) == len(unclear) and n["best"] == 1):   # jasnoća ima prednost pred dosjetkom
@@ -250,6 +242,9 @@ Keep what is funny ({notes.get('funniest')}) only if it belongs to the story. Ke
         unclear = first_listen(best, prof)
         if unclear:
             return None, "poslije ispravke činjenica više nije jasno: " + "; ".join(unclear)
+        score = critique([best], prof)["scores"][0]
+        if score < PASS - .5:    # ispravke znaju izbaciti humor i kraj
+            return None, f"poslije ispravke činjenica više nije zanimljivo ({score})"
     else:
         if fact_check(best, prof).get("errors"):
             return None, "ne prolazi provjeru činjenica"
@@ -326,8 +321,17 @@ If everything is good return {{"ok": true}}. Otherwise return {{"ok": false, "pr
 
 
 def write(profile: dict, recent: list[str], topic: str | None = None) -> dict:
-    s = write_script(profile, recent, topic)
+    ready = None if topic else next_ready(recent)
+    if ready:
+        s = {**check_script(ready), "score": 10, "sources": [], "source": "zaliha"}
+        s["description"] = s["lines"][0]["say"] + " Chuck found out."
+        s["tags"] = ["what if", "science", "funny", "animation", "Chuck Goes First", "shorts"]
+    else:
+        s = write_script(profile, recent, topic)
     foot = (profile.get("youtube") or {}).get("description_footer", "")
     s["youtube"] = {"title": s.pop("title"), "description": f"{s.pop('description')}\n\n{foot}".strip(), "tags": s.pop("tags")}
-    s["direction"] = direct({"title": s["youtube"]["title"], "lines": s["lines"]}, profile)
+    if ready and ready["direction"]:
+        s["direction"], s["reviewed"] = animate.validate_shots(copy.deepcopy(ready["direction"]), s["lines"]), True
+    else:
+        s["direction"] = direct({"title": s["youtube"]["title"], "lines": s["lines"]}, profile)
     return s
